@@ -2,7 +2,6 @@ package io.github.mouse233.bluehotspot.server.privilege
 
 import android.content.Context
 import android.net.TetheringManager
-import io.github.mouse233.bluehotspot.server.BlueHotspotApplication
 import io.github.mouse233.bluehotspot.server.settings.PrivilegeSettingsRepository
 import io.github.mouse233.bluehotspot.server.tethering.RootTetheringBackend
 import io.github.mouse233.bluehotspot.server.tethering.ShizukuTetheringBackend
@@ -21,11 +20,10 @@ import kotlinx.coroutines.sync.withLock
 
 class PrivilegeController(
     context: Context,
-    application: BlueHotspotApplication,
     private val settings: PrivilegeSettingsRepository,
 ) {
     private val shizukuBackend = ShizukuTetheringBackend(context)
-    private val rootBackend = RootTetheringBackend(application)
+    private val rootBackend = RootTetheringBackend(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val operationMutex = Mutex()
     private val _uiState = MutableStateFlow(

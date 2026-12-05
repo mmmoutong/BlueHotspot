@@ -47,4 +47,9 @@ class PrivilegeSettingsActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshPrivilege(app.privilegeController.selectedBackend)
+    }
 }

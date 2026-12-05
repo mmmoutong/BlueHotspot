@@ -56,9 +56,9 @@ internal class ShizukuTetheringBackend(
 
     override suspend fun requestAuthorization(): TetheringBackendResult {
         awaitBinder()
-        validateShizukuVersionAndUid()
+        val identity = serviceIdentity()
         ensurePermission()
-        return TetheringBackendResult(0, Shizuku.getUid(), "permission granted")
+        return TetheringBackendResult(0, identity.uid, "permission granted")
     }
 
     override suspend fun checkAvailability(): TetheringBackendResult {
@@ -68,28 +68,24 @@ internal class ShizukuTetheringBackend(
 
     private suspend fun prepareService(requestPermission: Boolean): IShizukuTetheringService {
         awaitBinder()
-        validateShizukuVersionAndUid()
+        val identity = serviceIdentity()
         if (requestPermission) ensurePermission() else ensurePermissionGranted()
 
         val remote = service?.takeIf { it.asBinder().isBinderAlive } ?: bindService()
-        if (remote.uid != SHELL_UID) {
-            throw ShizukuUnavailableException("UserService has unexpected uid=${remote.uid}")
-        }
-        if (!remote.hasTetheringPermission()) {
-            throw ShizukuUnavailableException("ADB shell lacks TETHER_PRIVILEGED on this device")
+        val uid = remote.uid
+        if (uid != identity.uid) {
+            throw ShizukuUnavailableException("Shizuku UserService returned uid=$uid, expected ${identity.uid}")
         }
         return remote
     }
 
-    private fun validateShizukuVersionAndUid() {
+    private fun serviceIdentity(): ShizukuTetheringIdentity {
         if (Shizuku.getVersion() < MIN_SHIZUKU_VERSION) {
             throw ShizukuUnavailableException("Shizuku v13 or newer is required")
         }
-        if (Shizuku.getUid() != SHELL_UID) {
-            throw ShizukuUnavailableException(
-                "Shizuku must run through wireless debugging (uid=${Shizuku.getUid()})",
-            )
-        }
+        val uid = Shizuku.getUid()
+        return ShizukuTetheringIdentity.fromUid(uid)
+            ?: throw ShizukuUnavailableException("Start Shizuku with Root or ADB (current uid=$uid)")
     }
 
     private suspend fun awaitBinder() {
@@ -150,22 +146,15 @@ internal class ShizukuTetheringBackend(
     }
 
     private suspend fun invokeRemote(
-        operation: (IShizukuTetheringResultCallback) -> Unit,
+        operation: (ITetheringResultCallback) -> Unit,
     ): TetheringBackendResult {
-        val result = CompletableDeferred<TetheringBackendResult>()
-        val callback = object : IShizukuTetheringResultCallback.Stub() {
-            override fun onResult(errorCode: Int, uid: Int, detail: String) {
-                result.complete(TetheringBackendResult(errorCode, uid, detail))
-            }
-        }
         try {
-            operation(callback)
-            return withTimeout(OPERATION_TIMEOUT_MILLIS) { result.await() }
+            return awaitTetheringResult(OPERATION_TIMEOUT_MILLIS, operation)
         } catch (error: Throwable) {
             service = null
             return TetheringBackendResult(
                 TetheringBackendResult.ERROR_OPERATION_UNCERTAIN,
-                SHELL_UID,
+                TetheringBackendResult.UNKNOWN_UID,
                 "operation result uncertain: ${error.message ?: error.javaClass.simpleName}",
             )
         }
@@ -177,9 +166,8 @@ internal class ShizukuTetheringBackend(
     ) : Exception(message, cause)
 
     private companion object {
-        const val SHELL_UID = 2000
         const val MIN_SHIZUKU_VERSION = 13
-        const val USER_SERVICE_VERSION = 1
+        const val USER_SERVICE_VERSION = 2
         const val PERMISSION_REQUEST_CODE = 0x4248
         const val BINDER_TIMEOUT_MILLIS = 3_000L
         const val PERMISSION_TIMEOUT_MILLIS = 60_000L

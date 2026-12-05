@@ -44,14 +44,14 @@ setup details and troubleshooting.
 
 - Android 16 (API 36) or newer.
 - Bluetooth permission and an enabled Bluetooth adapter.
-- A Shizuku v13+ session through wireless debugging, or a KernelSU-compatible
-  ROOT-enabled device, depending on the permission method selected in the app.
+- A Shizuku v13+ session started with Root or ADB debugging, or a rooted device
+  that grants BlueHotspot direct superuser access.
 - Permission for the BLE foreground service to keep running.
 
 The `TetheringManager` route requires API 36+ and may require a privileged or
 system install. Declaring `TETHER_PRIVILEGED` does not grant it to a normal APK.
-Shizuku support also depends on the device ROM granting the shell user that
-permission.
+When Shizuku runs through ADB debugging, the device ROM must grant the shell
+user that permission.
 
 ### Controller clients
 

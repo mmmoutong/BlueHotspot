@@ -13,14 +13,15 @@ The programmatic `TetheringManager` path is API 36+ and may require a privileged
 or system installation. Declaring `TETHER_PRIVILEGED` in the manifest does not
 grant that permission to an ordinary APK.
 
-On non-rooted Android 16 devices, the server can instead use Shizuku started
-through wireless debugging. The user must install and start Shizuku, then grant
-BlueHotspot access once. BlueHotspot verifies that the UserService is running as
-ADB shell UID 2000, that its caller package is `com.android.shell`, and that the
-ROM grants shell `TETHER_PRIVILEGED` before attempting to control tethering.
-Vendor ROM support must be verified on real devices. In the app's permission
-settings, the user explicitly chooses Shizuku or Root; the selected backend is
-used exclusively and failures are reported instead of silently falling back.
+BlueHotspot accepts Shizuku v13+ started through Root or ADB debugging. Start
+Shizuku and grant BlueHotspot access when prompted. BlueHotspot checks that the
+UserService matches the Shizuku server's UID and has `TETHER_PRIVILEGED`, then
+uses Android's caller package for that identity. ADB mode requires the ROM to
+grant the shell user that permission.
+
+For direct Root, grant BlueHotspot superuser access in your root manager and
+tap **Test again** if the previous check failed. BlueHotspot retries from a
+fresh Root helper process so the BLE service can keep running.
 
 Both privileged backends start and stop the already-configured Internet hotspot without
 reading or changing its SSID or passphrase. The selected backend is used exclusively;

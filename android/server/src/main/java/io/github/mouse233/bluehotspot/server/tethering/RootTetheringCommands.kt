@@ -25,17 +25,8 @@ object RootTetheringCommands {
     class Check : RootCommand<RootTetheringResult> {
         override suspend fun execute(): RootTetheringResult {
             val uid = Process.myUid()
-            val idOutput = runCatching {
-                val process = ProcessBuilder("id").start()
-                try {
-                    process.inputStream.bufferedReader().readText().trim()
-                } finally {
-                    process.destroy()
-                }
-            }.getOrDefault("")
-            val verified = uid == 0 && idOutput.contains("uid=0(")
             return RootTetheringResult(
-                if (verified) 0 else TetheringBackendResult.ERROR_NOT_ROOT,
+                if (uid == 0) 0 else TetheringBackendResult.ERROR_NOT_ROOT,
                 uid,
             )
         }

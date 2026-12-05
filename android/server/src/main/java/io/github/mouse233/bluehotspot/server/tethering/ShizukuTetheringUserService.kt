@@ -8,14 +8,16 @@ import android.os.IBinder
 import android.os.Process
 import android.os.RemoteException
 import androidx.annotation.Keep
+import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.Executor
 import java.util.function.Supplier
 import kotlin.system.exitProcess
 
-/** Runs under Shizuku's ADB shell identity and owns the exact tethering request it starts. */
+/** Runs as Shizuku's root or shell identity and owns the exact tethering request it starts. */
 @Keep
 class ShizukuTetheringUserService : IShizukuTetheringService.Stub {
-    private var shellContext: Context? = null
+    private val identity = ShizukuTetheringIdentity.fromUid(Process.myUid())
+    private var tetheringContext: Context? = null
     private var initializationError: String? = "Shizuku v13+ context is unavailable"
     private var activeRequest: TetheringManager.TetheringRequest? = null
     private val directExecutor = Executor { command -> command.run() }
@@ -25,7 +27,7 @@ class ShizukuTetheringUserService : IShizukuTetheringService.Stub {
     @Keep
     constructor(context: Context) {
         runCatching {
-            shellContext = ShellOpPackageContext(context)
+            tetheringContext = identity?.let { TetheringOpPackageContext(context, it.packageName) }
             initializationError = null
         }.onFailure { error ->
             initializationError = error.message ?: error.javaClass.simpleName
@@ -34,10 +36,10 @@ class ShizukuTetheringUserService : IShizukuTetheringService.Stub {
 
     override fun getUid(): Int = Process.myUid()
 
-    override fun getOpPackageName(): String = shellContext?.opPackageName.orEmpty()
+    override fun getOpPackageName(): String = tetheringContext?.opPackageName.orEmpty()
 
     override fun hasTetheringPermission(): Boolean {
-        val context = shellContext ?: return false
+        val context = tetheringContext ?: return false
         return context.checkPermission(
             TETHER_PRIVILEGED_PERMISSION,
             Process.myPid(),
@@ -45,7 +47,7 @@ class ShizukuTetheringUserService : IShizukuTetheringService.Stub {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
-    override fun start(callback: IShizukuTetheringResultCallback) {
+    override fun start(callback: ITetheringResultCallback) {
         val manager = managerOrReport(callback) ?: return
         if (activeRequest != null) {
             callback.report(TetheringManager.TETHER_ERROR_NO_ERROR, "request already active")
@@ -75,7 +77,7 @@ class ShizukuTetheringUserService : IShizukuTetheringService.Stub {
         }
     }
 
-    override fun stop(callback: IShizukuTetheringResultCallback) {
+    override fun stop(callback: ITetheringResultCallback) {
         val manager = managerOrReport(callback) ?: return
         val request = activeRequest ?: TetheringManager.TetheringRequest.Builder(
             TetheringManager.TETHERING_WIFI,
@@ -101,19 +103,20 @@ class ShizukuTetheringUserService : IShizukuTetheringService.Stub {
         }
     }
 
-    override fun check(callback: IShizukuTetheringResultCallback) {
+    override fun check(callback: ITetheringResultCallback) {
         val manager = managerOrReport(callback) ?: return
         try {
             val supported = manager.javaClass
                 .getMethod("isTetheringSupported", String::class.java)
-                .invoke(manager, SHELL_PACKAGE) as Boolean
+                .invoke(manager, opPackageName) as Boolean
             callback.report(
                 if (supported) TetheringManager.TETHER_ERROR_NO_ERROR
                 else TetheringManager.TETHER_ERROR_UNSUPPORTED,
                 if (supported) "tethering supported" else "tethering unsupported",
             )
-        } catch (error: Throwable) {
-            callback.report(ERROR_EXCEPTION, error.describe())
+        } catch (error: Exception) {
+            val cause = (error as? InvocationTargetException)?.targetException ?: error
+            callback.report(ERROR_EXCEPTION, cause.describe())
         }
     }
 
@@ -123,19 +126,19 @@ class ShizukuTetheringUserService : IShizukuTetheringService.Stub {
     }
 
     private fun managerOrReport(
-        callback: IShizukuTetheringResultCallback,
+        callback: ITetheringResultCallback,
     ): TetheringManager? {
-        val context = shellContext
-        if (context == null) {
-            callback.report(ERROR_INITIALIZATION, initializationError ?: "shell context unavailable")
+        if (identity == null) {
+            callback.report(ERROR_WRONG_UID, "Shizuku UserService must run as root or ADB shell")
             return null
         }
-        if (Process.myUid() != SHELL_UID) {
-            callback.report(ERROR_WRONG_UID, "expected shell uid $SHELL_UID")
+        val context = tetheringContext
+        if (context == null) {
+            callback.report(ERROR_INITIALIZATION, initializationError ?: "Shizuku context unavailable")
             return null
         }
         if (!hasTetheringPermission()) {
-            callback.report(ERROR_MISSING_PERMISSION, "shell lacks TETHER_PRIVILEGED")
+            callback.report(ERROR_MISSING_PERMISSION, "Shizuku uid=$uid lacks TETHER_PRIVILEGED")
             return null
         }
         return createTetheringManager(context).also { manager ->
@@ -157,7 +160,7 @@ class ShizukuTetheringUserService : IShizukuTetheringService.Stub {
         }.getOrNull()
     }
 
-    private fun IShizukuTetheringResultCallback.report(errorCode: Int, detail: String) {
+    private fun ITetheringResultCallback.report(errorCode: Int, detail: String) {
         try {
             onResult(errorCode, Process.myUid(), detail)
         } catch (_: RemoteException) {
@@ -168,17 +171,17 @@ class ShizukuTetheringUserService : IShizukuTetheringService.Stub {
     private fun Throwable.describe(): String =
         "${javaClass.simpleName}: ${message ?: "no message"}"
 
-    private class ShellOpPackageContext(base: Context) : ContextWrapper(base) {
-        override fun getOpPackageName(): String = SHELL_PACKAGE
+    private class TetheringOpPackageContext(
+        base: Context,
+        private val callerPackage: String,
+    ) : ContextWrapper(base) {
+        override fun getOpPackageName(): String = callerPackage
     }
 
     private companion object {
-        const val SHELL_UID = 2000
-        const val SHELL_PACKAGE = "com.android.shell"
         const val TETHER_PRIVILEGED_PERMISSION = "android.permission.TETHER_PRIVILEGED"
         const val ERROR_INITIALIZATION = -100
         const val ERROR_WRONG_UID = -101
-        const val ERROR_WRONG_PACKAGE = -102
         const val ERROR_MISSING_PERMISSION = -103
         const val ERROR_EXCEPTION = -104
     }

@@ -187,6 +187,13 @@ private fun PrivilegeCard(
                     color = state.statusColor(),
                     fontWeight = FontWeight.Medium,
                 )
+                if (state == PrivilegeState.RootUnavailable) {
+                    Text(
+                        text = "Grant BlueHotspot superuser access in your root manager, then test again.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (action != null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -271,6 +278,6 @@ private fun PrivilegeBackend.title(): String = when (this) {
 }
 
 private fun PrivilegeBackend.description(): String = when (this) {
-    PrivilegeBackend.SHIZUKU -> "Get the required system access through Shizuku without granting the app direct root access."
+    PrivilegeBackend.SHIZUKU -> "Grant access through Shizuku started with Root or ADB debugging."
     PrivilegeBackend.ROOT -> "Use su to get superuser access directly on devices that are already rooted."
 }
