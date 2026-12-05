@@ -7,7 +7,7 @@ The `:server` module is the Android hotspot server. The `:client` module is the 
 - `ble/` advertises the encrypted GATT control service.
 - `client/` scans for the service as a BLE central, pairs with the server, and sends hotspot commands.
 
-The project targets Android 16 as its minimum supported platform (API 36) and compiles against API 36. The build uses AGP 9.3.2 with Gradle 9.7.1. The tethering implementation itself requires API 36+.
+The project targets Android 16 as its minimum supported platform (API 36) and compiles against Android SDK Platform 37.1. The build versions are pinned in the [version catalog](gradle/libs.versions.toml) and [Gradle Wrapper configuration](gradle/wrapper/gradle-wrapper.properties). The tethering implementation itself requires API 36+.
 
 The programmatic `TetheringManager` path is API 36+ and may require a privileged
 or system installation. Declaring `TETHER_PRIVILEGED` in the manifest does not

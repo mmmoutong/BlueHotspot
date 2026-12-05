@@ -5,7 +5,11 @@ plugins {
 
 android {
     namespace = "io.github.mouse233.bluehotspot.client"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "io.github.mouse233.bluehotspot.client"
