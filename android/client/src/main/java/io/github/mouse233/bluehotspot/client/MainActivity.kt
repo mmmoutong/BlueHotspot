@@ -47,6 +47,9 @@ class MainActivity : ComponentActivity() {
                     onAutoConnectChange = viewModel::setAutoConnectEnabled,
                     onConnect = viewModel::connect,
                     onDisconnect = viewModel::disconnect,
+                    vpnShareStatus = viewModel.vpnShareStatus.collectAsState().value,
+                    vpnSharePending = viewModel.vpnSharePending.collectAsState().value,
+                    onVpnSharingChange = viewModel::setVpnSharing,
                     onStart = viewModel::startHotspot,
                     onStop = viewModel::stopHotspot,
                 )

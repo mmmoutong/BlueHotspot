@@ -23,7 +23,7 @@ class PrivilegeController(
     private val settings: PrivilegeSettingsRepository,
 ) {
     private val shizukuBackend = ShizukuTetheringBackend(context)
-    private val rootBackend = RootTetheringBackend(context)
+    internal val rootBackend = RootTetheringBackend(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val operationMutex = Mutex()
     private val _uiState = MutableStateFlow(

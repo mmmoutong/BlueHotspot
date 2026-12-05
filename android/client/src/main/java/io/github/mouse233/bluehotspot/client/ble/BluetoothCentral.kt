@@ -41,6 +41,22 @@ internal enum class BluetoothState {
     Ready,
 }
 
+internal enum class VpnShareStatus(val label: String) {
+    UNSUPPORTED("Update the Android server to use VPN sharing."),
+    ROOT_REQUIRED("Select and authorize Root on the Android server."),
+    HOTSPOT_REQUIRED("Start the Wi-Fi hotspot first."),
+    OFFLOAD_ACTIVE("Tethering offload must be disabled on the Android server."),
+    NO_VPN("Connect a VPN with an IPv4 default route and DNS."),
+    WAITING_FOR_VPN("VPN unavailable. Hotspot internet is blocked."),
+    FAILED("Android could not set up VPN sharing."),
+    CLEANUP_FAILED("VPN rule cleanup failed. Try turning sharing off again."),
+    OFF("Off"),
+    ON("On");
+
+    val enabled: Boolean get() = this in setOf(ON, WAITING_FOR_VPN, CLEANUP_FAILED)
+    val canChange: Boolean get() = this !in setOf(UNSUPPORTED, ROOT_REQUIRED, HOTSPOT_REQUIRED)
+}
+
 internal enum class ConnectionState {
     Disconnected,
     Scanning,
@@ -75,6 +91,11 @@ internal class BluetoothCentral(context: Context) : AutoCloseable {
     val devices: StateFlow<List<DiscoveredDevice>> = _devices.asStateFlow()
     private val _hotspotState = MutableStateFlow("Unknown")
     val hotspotState: StateFlow<String> = _hotspotState.asStateFlow()
+    private val _vpnShareStatus = MutableStateFlow<VpnShareStatus?>(null)
+    val vpnShareStatus = _vpnShareStatus.asStateFlow()
+    private val _vpnSharePending = MutableStateFlow(false)
+    val vpnSharePending = _vpnSharePending.asStateFlow()
+    private var vpnRequestId: UUID? = null
     private val _deviceName = MutableStateFlow<String?>(null)
     val deviceName: StateFlow<String?> = _deviceName.asStateFlow()
     private val _lastError = MutableStateFlow<String?>(null)
@@ -249,6 +270,27 @@ internal class BluetoothCentral(context: Context) : AutoCloseable {
         _devices.value.firstOrNull { it.id == preferredId }?.let(::connect)
     }
 
+    fun setVpnSharing(enabled: Boolean) {
+        if (!ready || _vpnShareStatus.value?.canChange != true || vpnRequestId != null) return
+        val id = UUID.randomUUID()
+        vpnRequestId = id
+        _vpnSharePending.value = true
+        _lastError.value = null
+        send(BleFrame(if (enabled) BleMessage.ENABLE_VPN_SHARE else BleMessage.DISABLE_VPN_SHARE, id))
+        rssiHandler.postDelayed({
+            if (vpnRequestId == id) {
+                finishVpnRequest()
+                _lastError.value = "Android did not confirm the VPN sharing change."
+                send(BleFrame(BleMessage.GET_VPN_SHARE, UUID.randomUUID()))
+            }
+        }, 45_000)
+    }
+
+    private fun finishVpnRequest() {
+        vpnRequestId = null
+        _vpnSharePending.value = false
+    }
+
     fun startHotspot() {
         send(BleFrame(BleMessage.START_HOTSPOT, UUID.randomUUID()))
     }
@@ -327,7 +369,7 @@ internal class BluetoothCentral(context: Context) : AutoCloseable {
             ready = true
             startRssiUpdates()
             _connectionState.value = ConnectionState.Connected
-            send(BleFrame(BleMessage.HELLO, UUID.randomUUID()))
+            send(BleFrame(BleMessage.HELLO, UUID.randomUUID(), "VPN_SHARE"))
             send(BleFrame(BleMessage.GET_STATUS, UUID.randomUUID()))
         }
 
@@ -416,6 +458,17 @@ internal class BluetoothCentral(context: Context) : AutoCloseable {
 
     private fun apply(frame: BleFrame) {
         when (frame.type) {
+            BleMessage.HELLO_ACK -> {
+                if (frame.payload == "v1+vpn-share") {
+                    send(BleFrame(BleMessage.GET_VPN_SHARE, UUID.randomUUID()))
+                } else {
+                    _vpnShareStatus.value = VpnShareStatus.UNSUPPORTED
+                }
+            }
+            BleMessage.VPN_SHARE_STATUS -> {
+                _vpnShareStatus.value = VpnShareStatus.entries.firstOrNull { it.name == frame.payload }
+                if (frame.requestId == vpnRequestId) finishVpnRequest()
+            }
             BleMessage.STATUS -> _hotspotState.value = frame.payload
             BleMessage.HOTSPOT_STARTING -> _hotspotState.value = "STARTING"
             BleMessage.HOTSPOT_READY -> _hotspotState.value = "ACTIVE"
@@ -424,7 +477,10 @@ internal class BluetoothCentral(context: Context) : AutoCloseable {
                 _hotspotState.value = "FAILED"
                 _lastError.value = frame.payload.ifEmpty { "Hotspot operation failed" }
             }
-            BleMessage.ERROR -> _lastError.value = frame.payload.ifEmpty { "Android rejected the request" }
+            BleMessage.ERROR -> {
+                if (frame.requestId == vpnRequestId) finishVpnRequest()
+                _lastError.value = frame.payload.ifEmpty { "Android rejected the request" }
+            }
             else -> Unit
         }
     }
@@ -457,6 +513,8 @@ internal class BluetoothCentral(context: Context) : AutoCloseable {
     }
 
     private fun closeGatt() {
+        finishVpnRequest()
+        _vpnShareStatus.value = null
         stopRssiUpdates()
         ready = false
         servicesDiscovering = false

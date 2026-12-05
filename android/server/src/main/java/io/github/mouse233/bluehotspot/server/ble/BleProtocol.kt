@@ -13,7 +13,8 @@ private const val MAX_BODY_SIZE = HEADER_SIZE + MAX_PAYLOAD_SIZE
 internal enum class BleMessage(val code: Int) {
     HELLO(1), HELLO_ACK(2), GET_STATUS(3), STATUS(4), START_HOTSPOT(5),
     HOTSPOT_STARTING(6), HOTSPOT_READY(7), HOTSPOT_FAILED(8), STOP_HOTSPOT(9),
-    HOTSPOT_STOPPED(10), PING(11), PONG(12), ERROR(13);
+    HOTSPOT_STOPPED(10), PING(11), PONG(12), ERROR(13),
+    GET_VPN_SHARE(14), ENABLE_VPN_SHARE(15), DISABLE_VPN_SHARE(16), VPN_SHARE_STATUS(17);
 
     companion object {
         fun fromCode(code: Int): BleMessage = entries.firstOrNull { it.code == code }

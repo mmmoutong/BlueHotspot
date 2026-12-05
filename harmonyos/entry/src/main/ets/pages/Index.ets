@@ -6,7 +6,10 @@ import {
   ConnectionState,
   DiscoveredDevice,
   connectionStateLabel,
-  hotspotStateLabel
+  hotspotStateLabel,
+  vpnShareLabel,
+  vpnShareEnabled,
+  canChangeVpnShare
 } from '../model/ClientState';
 
 @Entry
@@ -126,6 +129,24 @@ struct Index {
           .onClick((): void => {
             this.store.stopHotspot();
           });
+
+          ListItem() {
+            Row({ space: 12 }) {
+              Column({ space: 4 }) {
+                Text('Share Android VPN').fontSize(16)
+                Text(this.snapshot.vpnSharePending ? 'Updating…' : vpnShareLabel(this.snapshot.vpnShareStatus))
+                  .fontSize(13)
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
+              Toggle({ type: ToggleType.Switch, isOn: vpnShareEnabled(this.snapshot.vpnShareStatus) })
+                .enabled(!this.snapshot.vpnSharePending && canChangeVpnShare(this.snapshot.vpnShareStatus) &&
+                  (this.snapshot.hotspotState === 'ACTIVE' || vpnShareEnabled(this.snapshot.vpnShareStatus)))
+                .onChange((enabled: boolean): void => this.store.setVpnSharing(enabled))
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+          }
 
           ListItem() {
             this.actionRow('Disconnect', true);

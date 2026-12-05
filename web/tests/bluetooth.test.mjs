@@ -3,11 +3,13 @@ import { test } from 'node:test';
 import { BluetoothSession } from '../src/bluetooth.ts';
 import { encodeFrame, FrameDecoder, message, uuid } from '../src/protocol.ts';
 
-function mockPeripheral({ legacyWrite = false } = {}) {
+function mockPeripheral({ legacyWrite = false, vpnSharing = false } = {}) {
   const device = new EventTarget();
   const notifications = new EventTarget();
   const operations = [];
   let hotspot = 'IDLE';
+  let vpn = 'OFF';
+  const decoder = new FrameDecoder();
 
   function notify(type, payload, requestId = crypto.randomUUID()) {
     const bytes = encodeFrame({ type, payload, requestId });
@@ -21,10 +23,25 @@ function mockPeripheral({ legacyWrite = false } = {}) {
   notifications.startNotifications = async () => operations.push('subscribe');
   const command = {
     [legacyWrite ? 'writeValue' : 'writeValueWithResponse']: async (bytes) => {
-      assert.equal(bytes.length, 20);
-      const [frame] = new FrameDecoder().append(bytes);
+      assert.ok(bytes.length <= 20);
+      const [frame] = decoder.append(bytes);
+      if (!frame) return;
       operations.push(frame.type);
-      if (frame.type === message.hello) notify(message.helloAck, 'v1', frame.requestId);
+      if (frame.type === message.hello) {
+        assert.equal(frame.payload, 'VPN_SHARE');
+        notify(message.helloAck, vpnSharing ? 'v1+vpn-share' : 'v1', frame.requestId);
+      }
+      if (vpnSharing && frame.type === message.getVpnShare) {
+        notify(message.vpnShareStatus, vpn, frame.requestId);
+      }
+      if (vpnSharing && frame.type === message.enableVpnShare) {
+        vpn = 'ON';
+        notify(message.vpnShareStatus, vpn, frame.requestId);
+      }
+      if (vpnSharing && frame.type === message.disableVpnShare) {
+        vpn = 'OFF';
+        notify(message.vpnShareStatus, vpn, frame.requestId);
+      }
       if (frame.type === message.getStatus) {
         notify(message.status, hotspot, frame.requestId);
       }
@@ -58,7 +75,11 @@ function mockPeripheral({ legacyWrite = false } = {}) {
 test('the session pairs through an encrypted read, subscribes, and confirms start and stop', async () => {
   const { device, operations } = mockPeripheral();
   const statuses = [];
-  const session = new BluetoothSession(device, { status: (value) => statuses.push(value) });
+  const vpnStatuses = [];
+  const session = new BluetoothSession(device, {
+    status: value => statuses.push(value),
+    vpnStatus: value => vpnStatuses.push(value),
+  });
   try {
     await session.open();
     await session.setHotspot(true);
@@ -66,6 +87,7 @@ test('the session pairs through an encrypted read, subscribes, and confirms star
     assert.deepEqual(operations, ['encrypted read', 'subscribe', message.hello, message.getStatus,
       message.start, message.getStatus, message.stop, message.getStatus]);
     assert.deepEqual(statuses, ['IDLE', 'ACTIVE', 'ACTIVE', 'IDLE', 'IDLE']);
+    assert.deepEqual(vpnStatuses, ['UNSUPPORTED']);
   } finally {
     session.disconnect();
   }
@@ -85,4 +107,24 @@ test('older Web Bluetooth write APIs work and disconnect removes notification li
   assert.deepEqual(statuses, ['IDLE']);
   assert.equal(disconnects.length, 1);
   await assert.rejects(session.readStatus(), /connection closed/);
+});
+
+test('a negotiated VPN switch tracks responses and changes from other controllers', async () => {
+  const { device, operations, notify } = mockPeripheral({ vpnSharing: true });
+  const statuses = [];
+  const session = new BluetoothSession(device, {
+    status: () => {},
+    vpnStatus: value => statuses.push(value),
+  });
+  try {
+    await session.open();
+    await session.setVpnSharing(true);
+    notify(message.vpnShareStatus, 'WAITING_FOR_VPN');
+    await session.setVpnSharing(false);
+    assert.deepEqual(operations, ['encrypted read', 'subscribe', message.hello, message.getStatus,
+      message.getVpnShare, message.enableVpnShare, message.disableVpnShare]);
+    assert.deepEqual(statuses, ['OFF', 'ON', 'WAITING_FOR_VPN', 'OFF']);
+  } finally {
+    session.disconnect();
+  }
 });

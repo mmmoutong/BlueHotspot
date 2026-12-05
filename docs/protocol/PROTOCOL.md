@@ -4,7 +4,7 @@ This is the canonical cross-platform protocol specification.
 
 ## MVP scope
 
-The iPhone is the BLE central and Android is the BLE peripheral/GATT server.
+The iOS, Android, HarmonyOS NEXT and Web controllers are BLE centrals. The Android server is the BLE peripheral/GATT server.
 The protocol controls the Android device's system-configured Wi-Fi hotspot.
 
 Hotspot SSID and passphrase are deliberately outside this protocol. BlueHotspot
@@ -30,6 +30,37 @@ HOTSPOT_READY HOTSPOT_FAILED STOP_HOTSPOT HOTSPOT_STOPPED PING PONG ERROR
 
 Every request has a request ID. Implementations must reject malformed frames,
 oversized messages, unauthenticated commands, and replayed commands.
+
+## VPN sharing extension
+
+A controller sends `HELLO` with payload `VPN_SHARE` to request this extension.
+A supporting server replies with `HELLO_ACK` payload `v1+vpn-share`, and a legacy
+server replies `v1`. The ordinary empty `HELLO` still receives `v1`. Only
+controllers that negotiated the extension receive its messages.
+
+| Code | Message | Payload |
+| ---: | --- | --- |
+| 14 | `GET_VPN_SHARE` | Empty |
+| 15 | `ENABLE_VPN_SHARE` | Empty |
+| 16 | `DISABLE_VPN_SHARE` | Empty |
+| 17 | `VPN_SHARE_STATUS` | State token |
+
+All three requests return `VPN_SHARE_STATUS` with the request ID. The server
+also broadcasts this status with a fresh UUID when the state changes. Clients
+update the switch from server state and wait for the matching response to
+finish an operation.
+
+| State | Meaning |
+| --- | --- |
+| `OFF` | VPN sharing is off. |
+| `ON` | The active hotspot is using the server's IPv4 VPN. |
+| `WAITING_FOR_VPN` | Sharing is still enabled, and forwarding is blocked until the VPN becomes available again. |
+| `ROOT_REQUIRED` | Direct Root is required. |
+| `HOTSPOT_REQUIRED` | Start the Wi-Fi hotspot first. |
+| `NO_VPN` | A single active VPN with an IPv4 default route and DNS is required. |
+| `OFFLOAD_ACTIVE` | The server cannot verify that hardware and eBPF tethering offload are disabled. |
+| `FAILED` | The server could not enable VPN sharing. |
+| `CLEANUP_FAILED` | A routing change failed and the state of the remaining rules requires a cleanup retry. |
 
 ## Binary framing
 

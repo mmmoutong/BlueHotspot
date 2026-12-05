@@ -29,6 +29,9 @@ class AndroidTetheringController(
     private val _state = MutableStateFlow<TetheringState>(initialState())
     override val state: StateFlow<TetheringState> = _state.asStateFlow()
 
+    private val _wifiInterface = MutableStateFlow<String?>(null)
+    internal val wifiInterface = _wifiInterface.asStateFlow()
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val application = context.applicationContext as BlueHotspotApplication
     private val tetheringManager = context.getSystemService(TetheringManager::class.java)
@@ -39,7 +42,9 @@ class AndroidTetheringController(
 
     private val tetheringEventCallback = object : TetheringManager.TetheringEventCallback {
         override fun onTetheredInterfacesChanged(interfaces: Set<TetheringInterface>) {
-            val wifiActive = interfaces.any { it.getType() == TetheringManager.TETHERING_WIFI }
+            val wifiInterfaces = interfaces.filter { it.getType() == TetheringManager.TETHERING_WIFI }
+            _wifiInterface.value = wifiInterfaces.singleOrNull()?.getInterface()
+            val wifiActive = wifiInterfaces.isNotEmpty()
             Log.i(TAG, "Tethering interfaces changed: wifiActive=" + wifiActive + ", count=" + interfaces.size)
             externalActive = wifiActive
             if (ownsHotspot) {

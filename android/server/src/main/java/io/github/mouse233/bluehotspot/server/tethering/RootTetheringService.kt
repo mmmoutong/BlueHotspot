@@ -6,6 +6,7 @@ import android.net.TetheringManager
 import android.os.Process
 import android.os.RemoteException
 import android.util.Log
+import io.github.mouse233.bluehotspot.server.R
 import be.mygod.librootkotlinx.NoShellException
 import be.mygod.librootkotlinx.RootCommand
 import be.mygod.librootkotlinx.RootServer
@@ -36,6 +37,33 @@ internal class RootTetheringService : Service() {
         override fun stop(callback: ITetheringResultCallback) =
             execute(RootTetheringCommands.Stop(), callback)
 
+        override fun updateVpnShare(
+            mode: String,
+            downstream: String,
+            upstream: String,
+            dns: String,
+            table: Int,
+            subnet: String,
+            callback: ITetheringResultCallback,
+        ) {
+            scope.launch {
+                val result = try {
+                    val script = resources.openRawResource(R.raw.vpn_share).bufferedReader().use { it.readText() }
+                    rootSession.use {
+                        it.execute(RootVpnShareCommand(script, listOf(mode, downstream, upstream, dns, table.toString(), subnet)))
+                    }
+                } catch (error: NoShellException) {
+                    failure(TetheringBackendResult.ERROR_NOT_ROOT, "Unable to open a root shell")
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w(TAG, "VPN sharing helper failed", error)
+                    failure(TetheringManager.TETHER_ERROR_INTERNAL_ERROR, "VPN sharing helper failed")
+                }
+                report(result, callback)
+            }
+        }
+
         override fun shutdown() = Process.killProcess(Process.myPid())
     }
 
@@ -63,11 +91,15 @@ internal class RootTetheringService : Service() {
                 Log.w(TAG, "Root helper failed", error)
                 failure(TetheringManager.TETHER_ERROR_INTERNAL_ERROR, error.message ?: "Root helper failed")
             }
-            try {
-                callback.onResult(result.errorCode, result.uid, result.detail)
-            } catch (_: RemoteException) {
-                // The app process that requested the operation has exited.
-            }
+            report(result, callback)
+        }
+    }
+
+    private fun report(result: TetheringBackendResult, callback: ITetheringResultCallback) {
+        try {
+            callback.onResult(result.errorCode, result.uid, result.detail)
+        } catch (_: RemoteException) {
+            // The app process that requested the operation has exited.
         }
     }
 

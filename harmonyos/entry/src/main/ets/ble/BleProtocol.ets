@@ -19,7 +19,11 @@ export enum BleMessage {
   HOTSPOT_STOPPED = 10,
   PING = 11,
   PONG = 12,
-  ERROR = 13
+  ERROR = 13,
+  GET_VPN_SHARE = 14,
+  ENABLE_VPN_SHARE = 15,
+  DISABLE_VPN_SHARE = 16,
+  VPN_SHARE_STATUS = 17
 }
 
 export class BleFrame {
@@ -284,7 +288,7 @@ export class BleFrameCodec {
       throw new BleProtocolError('unsupported protocol version');
     }
     const type: number = body[1];
-    if (type < BleMessage.HELLO || type > BleMessage.ERROR) {
+    if (type < BleMessage.HELLO || type > BleMessage.VPN_SHARE_STATUS) {
       throw new BleProtocolError(`unknown message type: ${type}`);
     }
     const requestId: string = bytesToUuid(body.slice(2, 18));

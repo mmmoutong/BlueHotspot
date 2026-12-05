@@ -36,11 +36,36 @@ Build from this directory with the checked-in Gradle Wrapper. On Windows run:
 Android Studio should use the Gradle Wrapper distribution configured in
 `gradle/wrapper/gradle-wrapper.properties`.
 
+## Sharing the server's VPN
+
+Select and authorize the **Root** backend, connect a VPN with an IPv4 default
+route and IPv4 DNS, and start the hotspot. Then turn on **Share Android VPN**
+in the paired Android, iOS, HarmonyOS NEXT or Web controller. Only one
+tethered Wi-Fi interface and one Android VPN are supported at a time.
+
+Sharing is off by default and ends when the hotspot stops. It redirects
+IPv4 DNS to the VPN's configured resolver and blocks IPv6 forwarding on the
+hotspot interface. When the VPN disappears and the hotspot remains up, the
+server keeps forwarding blocked and resumes when a usable VPN returns.
+Turning sharing off restores the hotspot's regular routing.
+
+Tethering hardware and eBPF offload can bypass firewall rules. For sharing,
+the server requires the Android developer option **Tethering hardware
+acceleration** to be off and the ROM's tethering BPF offload to be disabled.
+The ROM controls the BPF setting separately. The server checks both in
+`dumpsys tethering` and leaves the device settings to the system or ROM.
+If the controller reports an offload error, check the server log for the
+failed check. Leave both off while sharing is active.
+
+If the server process is killed, its next launch attempts to clean up any
+saved rules. Rebooting also clears the kernel's temporary rules.
+
 ## BLE control
 
 When the app has Bluetooth permissions and Bluetooth is enabled, it advertises
 the v1 encrypted GATT service defined in `../docs/protocol/PROTOCOL.md`. The command
- characteristic accepts only `HELLO`, `GET_STATUS`, `START_HOTSPOT`, `STOP_HOTSPOT`,
-and `PING`; it never accepts shell commands or hotspot credentials. Android's
+characteristic accepts hotspot control, handshake and status commands and the
+negotiated VPN sharing extension. Commands carry no shell text or hotspot
+credentials. Android's
 BLE link pairing/encryption is required before control characteristics can be
 used.

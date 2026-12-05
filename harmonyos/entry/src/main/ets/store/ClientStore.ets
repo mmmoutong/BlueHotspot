@@ -58,6 +58,10 @@ export class ClientStore {
     this.central.disconnect();
   }
 
+  setVpnSharing(enabled: boolean): void {
+    this.central.setVpnSharing(enabled);
+  }
+
   startHotspot(): void {
     this.central.startHotspot();
   }
@@ -99,6 +103,8 @@ export class ClientStore {
         rssi: device.rssi
       })),
       hotspotState: value.hotspotState,
+      vpnShareStatus: value.vpnShareStatus,
+      vpnSharePending: value.vpnSharePending,
       deviceName: value.deviceName,
       lastError: value.lastError,
       autoConnectEnabled: value.autoConnectEnabled

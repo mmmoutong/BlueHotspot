@@ -8,10 +8,44 @@ struct DiscoveredBluetoothDevice: Identifiable, Equatable {
     let rssi: Int
 }
 
+enum VpnShareStatus: String {
+    case unsupported = "UNSUPPORTED"
+    case rootRequired = "ROOT_REQUIRED"
+    case hotspotRequired = "HOTSPOT_REQUIRED"
+    case offloadActive = "OFFLOAD_ACTIVE"
+    case noVpn = "NO_VPN"
+    case waitingForVpn = "WAITING_FOR_VPN"
+    case failed = "FAILED"
+    case cleanupFailed = "CLEANUP_FAILED"
+    case off = "OFF"
+    case on = "ON"
+
+    var label: String {
+        switch self {
+        case .unsupported: "Update the Android server to use VPN sharing."
+        case .rootRequired: "Select and authorize Root on the Android server."
+        case .hotspotRequired: "Start the Wi-Fi hotspot first."
+        case .offloadActive: "Tethering offload must be disabled on the Android server."
+        case .noVpn: "Connect a VPN with an IPv4 default route and DNS."
+        case .waitingForVpn: "VPN unavailable. Hotspot internet is blocked."
+        case .failed: "Android could not set up VPN sharing."
+        case .cleanupFailed: "VPN rule cleanup failed. Try turning sharing off again."
+        case .off: "Off"
+        case .on: "On"
+        }
+    }
+
+    var enabled: Bool { self == .on || self == .waitingForVpn || self == .cleanupFailed }
+    var canChange: Bool { self != .unsupported && self != .rootRequired && self != .hotspotRequired }
+}
+
 final class BluetoothCentral: NSObject, ObservableObject {
     @Published private(set) var state: CBManagerState = .unknown
     @Published private(set) var isConnected = false
     @Published private(set) var hotspotState = "Unknown"
+    @Published private(set) var vpnShareStatus: VpnShareStatus?
+    @Published private(set) var vpnSharePending = false
+    private var vpnRequestId: UUID?
     @Published private(set) var lastError: String?
     @Published private(set) var deviceName: String?
     @Published private(set) var discoveredDevices: [DiscoveredBluetoothDevice] = []
@@ -100,6 +134,26 @@ final class BluetoothCentral: NSObject, ObservableObject {
         if let peripheral { manager.cancelPeripheralConnection(peripheral) }
     }
 
+    func setVpnSharing(_ enabled: Bool) {
+        guard isConnected, vpnShareStatus?.canChange == true, vpnRequestId == nil else { return }
+        let id = UUID()
+        vpnRequestId = id
+        vpnSharePending = true
+        lastError = nil
+        send(BleFrame(type: enabled ? .enableVpnShare : .disableVpnShare, requestId: id, payload: ""))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self] in
+            guard let self, self.vpnRequestId == id else { return }
+            self.finishVpnRequest()
+            self.lastError = "Android did not confirm the VPN sharing change."
+            self.send(BleFrame(type: .getVpnShare, requestId: UUID(), payload: ""))
+        }
+    }
+
+    private func finishVpnRequest() {
+        vpnRequestId = nil
+        vpnSharePending = false
+    }
+
     func startHotspot() {
         send(BleFrame(type: .startHotspot, requestId: UUID(), payload: ""))
     }
@@ -134,9 +188,9 @@ final class BluetoothCentral: NSObject, ObservableObject {
     }
 
     private func sendHelloIfReady() {
-        guard !helloSent, commandCharacteristic != nil, eventCharacteristic != nil else { return }
+        guard !helloSent, commandCharacteristic != nil, eventCharacteristic?.isNotifying == true else { return }
         helloSent = true
-        send(BleFrame(type: .hello, requestId: UUID(), payload: ""))
+        send(BleFrame(type: .hello, requestId: UUID(), payload: "VPN_SHARE"))
         send(BleFrame(type: .getStatus, requestId: UUID(), payload: ""))
     }
 
@@ -177,7 +231,16 @@ final class BluetoothCentral: NSObject, ObservableObject {
 
     private func apply(_ frame: BleFrame) {
         switch frame.type {
-        case .helloAck, .pong:
+        case .helloAck:
+            if frame.payload == "v1+vpn-share" {
+                send(BleFrame(type: .getVpnShare, requestId: UUID(), payload: ""))
+            } else {
+                vpnShareStatus = .unsupported
+            }
+        case .vpnShareStatus:
+            vpnShareStatus = VpnShareStatus(rawValue: frame.payload)
+            if frame.requestId == vpnRequestId { finishVpnRequest() }
+        case .pong:
             break
         case .status:
             hotspotState = frame.payload
@@ -191,6 +254,7 @@ final class BluetoothCentral: NSObject, ObservableObject {
             hotspotState = "FAILED"
             lastError = frame.payload.isEmpty ? "Hotspot operation failed" : frame.payload
         case .error:
+            if frame.requestId == vpnRequestId { finishVpnRequest() }
             lastError = frame.payload
         default:
             break
@@ -218,6 +282,8 @@ extension BluetoothCentral: CBCentralManagerDelegate {
             stopRSSIUpdates()
             isConnected = false
             hotspotState = "Unknown"
+            vpnShareStatus = nil
+            finishVpnRequest()
             connectingDeviceID = nil
             discoveredDevices.removeAll()
             discoveredPeripherals.removeAll()
@@ -251,6 +317,8 @@ extension BluetoothCentral: CBCentralManagerDelegate {
         lastError = nil
         deviceName = peripheral.name ?? deviceName ?? "Android device"
         helloSent = false
+        vpnShareStatus = nil
+        finishVpnRequest()
         decoder = BleFrameDecoder()
         writeQueue.removeAll()
         writeInProgress = false
@@ -272,6 +340,8 @@ extension BluetoothCentral: CBCentralManagerDelegate {
         if self.peripheral?.identifier == peripheral.identifier {
             stopRSSIUpdates()
             isConnected = false
+            vpnShareStatus = nil
+            finishVpnRequest()
             commandCharacteristic = nil
             eventCharacteristic = nil
             helloSent = false

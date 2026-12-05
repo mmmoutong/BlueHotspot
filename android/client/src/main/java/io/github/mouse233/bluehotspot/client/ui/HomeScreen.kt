@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.mouse233.bluehotspot.client.ble.BluetoothState
 import io.github.mouse233.bluehotspot.client.ble.ConnectionState
+import io.github.mouse233.bluehotspot.client.ble.VpnShareStatus
 import io.github.mouse233.bluehotspot.client.ble.DiscoveredDevice
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -66,6 +67,9 @@ internal fun HomeScreen(
     connectionState: ConnectionState,
     devices: List<DiscoveredDevice>,
     hotspotState: String,
+    vpnShareStatus: VpnShareStatus?,
+    vpnSharePending: Boolean,
+    onVpnSharingChange: (Boolean) -> Unit,
     deviceName: String?,
     lastError: String?,
     onScan: () -> Unit,
@@ -223,6 +227,29 @@ internal fun HomeScreen(
                         StatusRow("Bluetooth", bluetoothState.label())
                         RowDivider()
                         StatusRow("Hotspot", hotspotState.label())
+                        if (connectionState == ConnectionState.Connected) {
+                            RowDivider()
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Share Android VPN", style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        if (vpnSharePending) "Updating…" else vpnShareStatus?.label ?: "Checking…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(
+                                    checked = vpnShareStatus?.enabled == true,
+                                    enabled = !vpnSharePending && vpnShareStatus?.canChange == true &&
+                                        (hotspotState == "ACTIVE" || vpnShareStatus.enabled),
+                                    onCheckedChange = onVpnSharingChange,
+                                )
+                            }
+                        }
                     }
                 }
             }

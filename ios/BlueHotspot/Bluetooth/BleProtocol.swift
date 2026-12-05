@@ -23,6 +23,10 @@ enum BleMessage: UInt8 {
     case ping = 11
     case pong = 12
     case error = 13
+    case getVpnShare = 14
+    case enableVpnShare = 15
+    case disableVpnShare = 16
+    case vpnShareStatus = 17
 }
 
 struct BleFrame {

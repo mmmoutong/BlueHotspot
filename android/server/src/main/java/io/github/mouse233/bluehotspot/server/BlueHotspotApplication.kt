@@ -6,6 +6,7 @@ import io.github.mouse233.bluehotspot.server.privilege.PrivilegeController
 import io.github.mouse233.bluehotspot.server.settings.PrivilegeSettingsRepository
 import io.github.mouse233.bluehotspot.server.tethering.AndroidTetheringController
 import io.github.mouse233.bluehotspot.server.tethering.TetheringController
+import io.github.mouse233.bluehotspot.server.tethering.VpnSharingController
 
 class BlueHotspotApplication : Application() {
     lateinit var tetheringController: TetheringController
@@ -23,8 +24,10 @@ class BlueHotspotApplication : Application() {
 
         val settings = PrivilegeSettingsRepository(this)
         privilegeController = PrivilegeController(this, settings)
-        tetheringController = AndroidTetheringController(this, privilegeController)
-        bleGattServer = BleGattServer(this, tetheringController)
+        val tethering = AndroidTetheringController(this, privilegeController)
+        tetheringController = tethering
+        val vpnSharing = VpnSharingController(this, tethering, privilegeController)
+        bleGattServer = BleGattServer(this, tethering, vpnSharing)
     }
 }
 

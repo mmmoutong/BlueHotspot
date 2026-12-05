@@ -48,7 +48,7 @@ export default function bleProtocolTest(): void {
       const unknown: Uint8Array = new Uint8Array(20);
       unknown[1] = 18;
       unknown[2] = 1;
-      unknown[3] = 14;
+      unknown[3] = 18;
       expect((): Array<BleFrame> => new BleFrameDecoder().append(asArrayBuffer(unknown)))
         .assertThrowError(BleProtocolError);
     });

@@ -200,6 +200,23 @@ struct HomeView: View {
 
                     rowDivider
 
+                    Toggle(isOn: Binding(
+                        get: { bluetooth.vpnShareStatus?.enabled == true },
+                        set: { bluetooth.setVpnSharing($0) }
+                    )) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Share Android VPN")
+                            Text(bluetooth.vpnSharePending ? "Updating…" : bluetooth.vpnShareStatus?.label ?? "Checking…")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(16)
+                    .disabled(bluetooth.vpnSharePending || bluetooth.vpnShareStatus?.canChange != true ||
+                        (bluetooth.hotspotState != "ACTIVE" && bluetooth.vpnShareStatus?.enabled != true))
+
+                    rowDivider
+
                     Button(role: .destructive) {
                         bluetooth.disconnect()
                     } label: {

@@ -93,6 +93,32 @@ button { font: inherit; }
 
 .hint { margin-top: .5rem; }
 #link-status { text-align: right; }
+
+#vpn-share {
+  appearance: none;
+  display: grid;
+  align-items: center;
+  flex: none;
+  inline-size: 2.75rem;
+  block-size: 1.5rem;
+  padding: 0.15rem;
+  margin: 0;
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+  cursor: pointer;
+}
+
+#vpn-share::before {
+  content: '';
+  inline-size: 1rem;
+  block-size: 1rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+#vpn-share:checked::before { justify-self: end; }
+#vpn-share:disabled { opacity: 0.45; cursor: default; }
+#vpn-share:focus-visible { outline-offset: 3px; }
 [data-state='connected'], [data-state='active'] .state { color: var(--positive); }
 [data-state='choosing'], [data-state='connecting'], [data-state='starting'] .state, [data-state='stopping'] .state { color: var(--warning); }
 [data-state='failed'] .state, [data-state='unsupported'] .state { color: var(--error); }

@@ -1,5 +1,5 @@
 import './style.css';
-import { BluetoothSession, chooseDevice, type HotspotStatus } from './bluetooth.ts';
+import { BluetoothSession, chooseDevice, vpnShareLabels, type HotspotStatus, type VpnShareStatus } from './bluetooth.ts';
 
 function element<T extends HTMLElement = HTMLElement>(id: string): T {
   const node = document.querySelector<T>(`#${id}`);
@@ -18,6 +18,8 @@ const hotspotState = element('hotspot-state');
 const statusTitle = element('status-title');
 const statusDescription = element('status-description');
 const notice = element('notice');
+const vpnShare = element<HTMLInputElement>('vpn-share');
+const vpnStatus = element('vpn-status');
 
 const defaultHelp = connectionHelp.textContent ?? '';
 const unavailable = !window.isSecureContext
@@ -38,7 +40,8 @@ const statusText: Record<HotspotStatus, [string, string]> = {
 let session: BluetoothSession | undefined;
 let connection: 'disconnected' | 'choosing' | 'connecting' | 'connected' = 'disconnected';
 let hotspot: HotspotStatus | undefined;
-let action: 'refresh' | 'start' | 'stop' | undefined;
+let vpn: VpnShareStatus | undefined;
+let action: 'refresh' | 'start' | 'stop' | 'vpn-on' | 'vpn-off' | undefined;
 
 function render(): void {
   const connected = connection === 'connected';
@@ -67,6 +70,11 @@ function render(): void {
   refresh.textContent = action === 'refresh' ? 'Refreshing…' : 'Refresh';
   start.textContent = action === 'start' ? 'Starting…' : 'Start hotspot';
   stop.textContent = action === 'stop' ? 'Stopping…' : 'Stop hotspot';
+  vpnShare.checked = vpn === 'ON' || vpn === 'WAITING_FOR_VPN' || vpn === 'CLEANUP_FAILED';
+  vpnShare.disabled = !connected || busy || !vpn || vpn === 'UNSUPPORTED' ||
+    vpn === 'ROOT_REQUIRED' || vpn === 'HOTSPOT_REQUIRED' || (hotspot !== 'ACTIVE' && !vpnShare.checked);
+  vpnStatus.textContent = action === 'vpn-on' || action === 'vpn-off' ? 'Updating…'
+    : vpn ? vpnShareLabels[vpn] : connected ? 'Checking…' : 'Connect to an Android server.';
   refresh.disabled = !connected || busy;
   start.disabled = !connected || busy || changing || !hotspot || hotspot === 'ACTIVE' || hotspot === 'UNSUPPORTED';
   stop.disabled = !connected || busy || changing || hotspot !== 'ACTIVE';
@@ -83,6 +91,7 @@ function resetConnection(expected: BluetoothSession | undefined): void {
   session = undefined;
   connection = 'disconnected';
   hotspot = undefined;
+  vpn = undefined;
   action = undefined;
   render();
 }
@@ -110,6 +119,11 @@ async function connectDevice(): Promise<void> {
       status: (status) => {
         if (session !== selected) return;
         hotspot = status;
+        render();
+      },
+      vpnStatus: status => {
+        if (session !== selected) return;
+        vpn = status;
         render();
       },
       warning: (text) => {
@@ -153,7 +167,8 @@ async function runAction(next: NonNullable<typeof action>): Promise<void> {
   action = next;
   render();
   try {
-    if (next === 'refresh') await current.readStatus();
+    if (next === 'refresh') await current.refresh();
+    else if (next === 'vpn-on' || next === 'vpn-off') await current.setVpnSharing(next === 'vpn-on');
     else await current.setHotspot(next === 'start');
   } catch (error) {
     if (current === session) setNotice(errorText(error));
@@ -169,6 +184,7 @@ connect.addEventListener('click', connectDevice);
 refresh.addEventListener('click', () => runAction('refresh'));
 start.addEventListener('click', () => runAction('start'));
 stop.addEventListener('click', () => runAction('stop'));
+vpnShare.addEventListener('change', () => runAction(vpnShare.checked ? 'vpn-on' : 'vpn-off'));
 render();
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

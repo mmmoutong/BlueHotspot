@@ -28,6 +28,8 @@ export class HarmonyBleCentral {
     connectionState: ConnectionState.Disconnected,
     devices: [],
     hotspotState: 'Unknown',
+    vpnShareStatus: '',
+    vpnSharePending: false,
     deviceName: '',
     lastError: '',
     autoConnectEnabled: true
@@ -190,6 +192,32 @@ export class HarmonyBleCentral {
     this.notify();
   }
 
+  private vpnRequestId: string = '';
+
+  setVpnSharing(enabled: boolean): void {
+    if (!this.ready || this.vpnRequestId.length > 0) {
+      return;
+    }
+    const id: string = newRequestId();
+    this.vpnRequestId = id;
+    this.snapshot.vpnSharePending = true;
+    this.snapshot.lastError = '';
+    this.notify();
+    this.send(new BleFrame(enabled ? BleMessage.ENABLE_VPN_SHARE : BleMessage.DISABLE_VPN_SHARE, id));
+    setTimeout((): void => {
+      if (this.vpnRequestId === id) {
+        this.finishVpnRequest();
+        this.fail('Android did not confirm the VPN sharing change.');
+        this.send(new BleFrame(BleMessage.GET_VPN_SHARE, newRequestId()));
+      }
+    }, 45000);
+  }
+
+  private finishVpnRequest(): void {
+    this.vpnRequestId = '';
+    this.snapshot.vpnSharePending = false;
+  }
+
   startHotspot(): void {
     this.send(new BleFrame(BleMessage.START_HOTSPOT, newRequestId()));
   }
@@ -260,7 +288,7 @@ export class HarmonyBleCentral {
     this.snapshot.connectionState = ConnectionState.Connected;
     this.startRssiUpdates();
     this.notify();
-    this.send(new BleFrame(BleMessage.HELLO, newRequestId()));
+    this.send(new BleFrame(BleMessage.HELLO, newRequestId(), 'VPN_SHARE'));
     this.send(new BleFrame(BleMessage.GET_STATUS, newRequestId()));
   }
 
@@ -308,6 +336,19 @@ export class HarmonyBleCentral {
 
   private apply(frame: BleFrame): void {
     switch (frame.type) {
+      case BleMessage.HELLO_ACK:
+        if (frame.payload === 'v1+vpn-share') {
+          this.send(new BleFrame(BleMessage.GET_VPN_SHARE, newRequestId()));
+        } else {
+          this.snapshot.vpnShareStatus = 'UNSUPPORTED';
+        }
+        break;
+      case BleMessage.VPN_SHARE_STATUS:
+        this.snapshot.vpnShareStatus = frame.payload;
+        if (frame.requestId === this.vpnRequestId) {
+          this.finishVpnRequest();
+        }
+        break;
       case BleMessage.STATUS:
         this.snapshot.hotspotState = frame.payload;
         break;
@@ -325,6 +366,9 @@ export class HarmonyBleCentral {
         this.snapshot.lastError = frame.payload.length === 0 ? 'Hotspot operation failed' : frame.payload;
         break;
       case BleMessage.ERROR:
+        if (frame.requestId === this.vpnRequestId) {
+          this.finishVpnRequest();
+        }
         this.snapshot.lastError = frame.payload.length === 0 ? 'Android rejected the request' : frame.payload;
         break;
       default:
@@ -376,6 +420,8 @@ export class HarmonyBleCentral {
     const pairingRequired: boolean = this.snapshot.connectionState === ConnectionState.Pairing;
     this.stopRssiUpdates();
     this.ready = false;
+    this.finishVpnRequest();
+    this.snapshot.vpnShareStatus = '';
     this.commandCharacteristic = undefined;
     this.eventCharacteristic = undefined;
     this.writeQueue.clear();
@@ -405,6 +451,8 @@ export class HarmonyBleCentral {
     }
     this.currentClient = undefined;
     this.ready = false;
+    this.finishVpnRequest();
+    this.snapshot.vpnShareStatus = '';
     this.commandCharacteristic = undefined;
     this.eventCharacteristic = undefined;
     this.writeQueue.clear();

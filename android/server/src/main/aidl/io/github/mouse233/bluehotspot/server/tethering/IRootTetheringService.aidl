@@ -7,4 +7,5 @@ oneway interface IRootTetheringService {
     void start(ITetheringResultCallback callback);
     void stop(ITetheringResultCallback callback);
     void shutdown();
+    void updateVpnShare(String mode, String downstream, String upstream, String dns, int table, String subnet, ITetheringResultCallback callback);
 }

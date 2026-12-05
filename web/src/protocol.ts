@@ -19,6 +19,10 @@ export const message = {
   ping: 11,
   pong: 12,
   error: 13,
+  getVpnShare: 14,
+  enableVpnShare: 15,
+  disableVpnShare: 16,
+  vpnShareStatus: 17,
 } as const;
 
 type MessageType = (typeof message)[keyof typeof message];
