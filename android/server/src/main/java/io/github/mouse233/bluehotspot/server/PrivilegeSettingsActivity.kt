@@ -26,6 +26,7 @@ class PrivilegeSettingsActivity : ComponentActivity() {
                     app.tetheringController,
                     app.privilegeController,
                     app.bleGattServer.connectedDevices,
+                    app.vpnSharing,
                 ) as T
         }
     }

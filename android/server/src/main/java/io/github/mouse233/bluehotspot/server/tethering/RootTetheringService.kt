@@ -48,7 +48,9 @@ internal class RootTetheringService : Service() {
         ) {
             scope.launch {
                 val result = try {
-                    val script = resources.openRawResource(R.raw.vpn_share).bufferedReader().use { it.readText() }
+                    val script = resources.openRawResource(R.raw.vpn_share).bufferedReader().use {
+                        it.lineSequence().joinToString(separator = "\n", postfix = "\n")
+                    }
                     rootSession.use {
                         it.execute(RootVpnShareCommand(script, listOf(mode, downstream, upstream, dns, table.toString(), subnet)))
                     }

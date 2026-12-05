@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
                     app.tetheringController,
                     app.privilegeController,
                     app.bleGattServer.connectedDevices,
+                    app.vpnSharing,
                 ) as T
         }
     }
@@ -53,6 +54,9 @@ class MainActivity : ComponentActivity() {
                     state = state,
                     privilegeState = privilegeState,
                     connectedDevices = connectedDevices,
+                    vpnShareState = viewModel.vpnShareState.collectAsState().value,
+                    vpnSharePending = viewModel.vpnSharePending.collectAsState().value,
+                    onVpnSharingChange = viewModel::setVpnSharing,
                     onStart = viewModel::start,
                     onStop = viewModel::stop,
                     onOpenPrivilegeSettings = {

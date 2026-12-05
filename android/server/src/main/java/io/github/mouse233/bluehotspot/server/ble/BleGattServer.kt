@@ -279,7 +279,6 @@ internal class BleGattServer(
         }
         previousServer?.close()
         _state.value = BlePeripheralState.Stopped
-        scope.launch { vpnSharing.setEnabled(false) }
     }
 
     private val advertiseCallback = object : AdvertiseCallback() {

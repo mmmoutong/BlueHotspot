@@ -39,8 +39,9 @@ Android Studio should use the Gradle Wrapper distribution configured in
 ## Sharing the server's VPN
 
 Select and authorize the **Root** backend, connect a VPN with an IPv4 default
-route and IPv4 DNS, and start the hotspot. Then turn on **Share Android VPN**
-in the paired Android, iOS, HarmonyOS NEXT or Web controller. Only one
+route and IPv4 DNS, and start the hotspot. Turn on **Share current VPN** on the
+server or **Share Android VPN** in the paired Android, iOS, HarmonyOS NEXT or
+Web controller. Only one
 tethered Wi-Fi interface and one Android VPN are supported at a time.
 
 Sharing is off by default and ends when the hotspot stops. It redirects

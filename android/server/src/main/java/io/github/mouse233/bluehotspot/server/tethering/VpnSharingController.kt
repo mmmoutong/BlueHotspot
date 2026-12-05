@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -89,12 +90,11 @@ internal class VpnSharingController(
         }
     }
 
-    suspend fun setEnabled(enabled: Boolean): VpnShareState = withContext(Dispatchers.Main.immediate) {
+    suspend fun setEnabled(enabled: Boolean) = scope.async {
         lock.withLock {
             _state.value = if (enabled) enable() else clear()
-            _state.value
         }
-    }
+    }.await()
 
     private fun disabledState(): VpnShareState = when {
         privileges.selectedBackend != PrivilegeBackend.ROOT -> VpnShareState.ROOT_REQUIRED

@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
@@ -53,13 +54,17 @@ import io.github.mouse233.bluehotspot.server.privilege.PrivilegeBackend
 import io.github.mouse233.bluehotspot.server.privilege.PrivilegeState
 import io.github.mouse233.bluehotspot.server.privilege.PrivilegeUiState
 import io.github.mouse233.bluehotspot.server.tethering.TetheringState
+import io.github.mouse233.bluehotspot.server.tethering.VpnShareState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(
+internal fun HomeScreen(
     state: TetheringState,
     privilegeState: PrivilegeUiState,
     connectedDevices: List<BleConnectedDevice>,
+    vpnShareState: VpnShareState,
+    vpnSharePending: Boolean,
+    onVpnSharingChange: (Boolean) -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
     onOpenPrivilegeSettings: () -> Unit,
@@ -217,6 +222,31 @@ fun HomeScreen(
                             enabled = state.canStop(),
                             onClick = onStop,
                         )
+                        RowDivider()
+                        val vpnEnabled = vpnShareState in setOf(
+                            VpnShareState.ON, VpnShareState.WAITING_FOR_VPN, VpnShareState.CLEANUP_FAILED,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Share current VPN", style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    if (vpnSharePending) "Updating…" else vpnShareState.label(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = vpnEnabled,
+                                enabled = !vpnSharePending && (vpnEnabled ||
+                                    (state.isActive() && vpnShareState !in
+                                        setOf(VpnShareState.ROOT_REQUIRED, VpnShareState.HOTSPOT_REQUIRED))),
+                                onCheckedChange = onVpnSharingChange,
+                            )
+                        }
                     }
                 }
             }
@@ -461,4 +491,16 @@ private fun TetheringState.label(): String = when (this) {
     TetheringState.ExternalActive -> "Active (system)"
     TetheringState.Stopping -> "Stopping"
     is TetheringState.Failed -> "Failed: $reason"
+}
+
+private fun VpnShareState.label(): String = when (this) {
+    VpnShareState.ROOT_REQUIRED -> "Select and authorize Root on the Android server."
+    VpnShareState.HOTSPOT_REQUIRED -> "Start the Wi-Fi hotspot first."
+    VpnShareState.OFFLOAD_ACTIVE -> "Tethering offload must be disabled on the Android server."
+    VpnShareState.NO_VPN -> "Connect a VPN with an IPv4 default route and DNS."
+    VpnShareState.WAITING_FOR_VPN -> "VPN unavailable. Hotspot internet is blocked."
+    VpnShareState.FAILED -> "Android could not set up VPN sharing."
+    VpnShareState.CLEANUP_FAILED -> "VPN rule cleanup failed. Try turning sharing off again."
+    VpnShareState.OFF -> "Off"
+    VpnShareState.ON -> "On"
 }

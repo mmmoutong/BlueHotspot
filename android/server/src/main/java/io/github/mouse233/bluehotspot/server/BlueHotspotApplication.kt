@@ -15,6 +15,9 @@ class BlueHotspotApplication : Application() {
     lateinit var privilegeController: PrivilegeController
         private set
 
+    internal lateinit var vpnSharing: VpnSharingController
+        private set
+
     internal lateinit var bleGattServer: BleGattServer
         private set
 
@@ -26,7 +29,7 @@ class BlueHotspotApplication : Application() {
         privilegeController = PrivilegeController(this, settings)
         val tethering = AndroidTetheringController(this, privilegeController)
         tetheringController = tethering
-        val vpnSharing = VpnSharingController(this, tethering, privilegeController)
+        vpnSharing = VpnSharingController(this, tethering, privilegeController)
         bleGattServer = BleGattServer(this, tethering, vpnSharing)
     }
 }
