@@ -46,6 +46,7 @@ final class BluetoothCentral: NSObject, ObservableObject {
     @Published private(set) var vpnShareStatus: VpnShareStatus?
     @Published private(set) var vpnSharePending = false
     private var vpnRequestId: UUID?
+    private var vpnRequestTimer: Timer?
     @Published private(set) var lastError: String?
     @Published private(set) var deviceName: String?
     @Published private(set) var discoveredDevices: [DiscoveredBluetoothDevice] = []
@@ -141,15 +142,25 @@ final class BluetoothCentral: NSObject, ObservableObject {
         vpnSharePending = true
         lastError = nil
         send(BleFrame(type: enabled ? .enableVpnShare : .disableVpnShare, requestId: id, payload: ""))
-        DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self] in
-            guard let self, self.vpnRequestId == id else { return }
-            self.finishVpnRequest()
-            self.lastError = "Android did not confirm the VPN sharing change."
-            self.send(BleFrame(type: .getVpnShare, requestId: UUID(), payload: ""))
-        }
+        vpnRequestTimer = Timer.scheduledTimer(
+            timeInterval: 45,
+            target: self,
+            selector: #selector(vpnRequestTimedOut(_:)),
+            userInfo: nil,
+            repeats: false
+        )
+    }
+
+    @objc private func vpnRequestTimedOut(_ timer: Timer) {
+        guard timer === vpnRequestTimer else { return }
+        finishVpnRequest()
+        lastError = "Android did not confirm the VPN sharing change."
+        send(BleFrame(type: .getVpnShare, requestId: UUID(), payload: ""))
     }
 
     private func finishVpnRequest() {
+        vpnRequestTimer?.invalidate()
+        vpnRequestTimer = nil
         vpnRequestId = nil
         vpnSharePending = false
     }
@@ -386,7 +397,8 @@ extension BluetoothCentral: CBPeripheralDelegate {
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         if let error { lastError = error.localizedDescription; return }
-        guard characteristic.uuid == BleUuids.event, let value = characteristic.value else { return }
+        guard self.peripheral === peripheral, characteristic.uuid == BleUuids.event,
+              let value = characteristic.value else { return }
         do {
             for frame in try decoder.append(value) { apply(frame) }
         } catch {
