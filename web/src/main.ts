@@ -27,10 +27,10 @@ const unavailable = !window.isSecureContext
     : '';
 
 const statusText: Record<HotspotStatus, [string, string]> = {
-  IDLE: ['Hotspot off', 'You can start it from this page.'],
-  STARTING: ['Starting hotspot', 'Waiting for Android to turn on the hotspot.'],
+  IDLE: ['Hotspot off', ''],
+  STARTING: ['Starting hotspot', ''],
   ACTIVE: ['Hotspot on', 'Join the hotspot in your device’s Wi-Fi settings.'],
-  STOPPING: ['Stopping hotspot', 'Waiting for Android to turn off the hotspot.'],
+  STOPPING: ['Stopping hotspot', ''],
   FAILED: ['Hotspot error', 'Check the Android server app for details.'],
   UNSUPPORTED: ['Hotspot control unavailable', 'Check the Android server’s permission settings.'],
 };
@@ -46,21 +46,24 @@ function render(): void {
   const changing = hotspot === 'STARTING' || hotspot === 'STOPPING';
   const linkText = { disconnected: 'Disconnected', choosing: 'Choosing a device',
     connecting: 'Connecting', connected: 'Connected' };
-  const [title, description] = hotspot ? statusText[hotspot] : ['Status unknown', 'Connect to check your hotspot.'];
+  const [title, description] = hotspot ? statusText[hotspot] : ['Status unknown', ''];
 
   linkStatus.dataset.state = connection;
   linkStatus.textContent = linkText[connection];
-  deviceName.textContent = session?.device.name || (session ? 'BlueHotspot Android server' : 'No device connected');
-  connectionHelp.textContent = unavailable || (connection === 'connecting'
-    ? 'Accept the system Bluetooth pairing prompt if it appears.'
-    : connected ? 'The Android server is ready to receive hotspot commands.' : defaultHelp);
+  deviceName.textContent = session?.device.name || (session ? 'BlueHotspot Android server' : 'No device selected');
+  const help = unavailable || (connection === 'connecting'
+    ? 'Accept the system Bluetooth pairing prompt if it appears.' : connected ? '' : defaultHelp);
+  connectionHelp.textContent = help;
+  connectionHelp.hidden = !help;
   connect.textContent = connected || connection === 'connecting' ? 'Disconnect'
     : connection === 'choosing' ? 'Choose a device…' : 'Connect device';
   connect.disabled = Boolean(unavailable) || connection === 'choosing';
+  connect.classList.toggle('primary', connection === 'disconnected' || connection === 'choosing');
 
   hotspotState.dataset.state = hotspot?.toLowerCase() ?? 'unknown';
   statusTitle.textContent = title;
   statusDescription.textContent = description;
+  statusDescription.hidden = !description;
   refresh.textContent = action === 'refresh' ? 'Refreshing…' : 'Refresh';
   start.textContent = action === 'start' ? 'Starting…' : 'Start hotspot';
   stop.textContent = action === 'stop' ? 'Stopping…' : 'Stop hotspot';
