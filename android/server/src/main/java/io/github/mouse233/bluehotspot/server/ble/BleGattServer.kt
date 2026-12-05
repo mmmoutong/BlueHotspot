@@ -11,6 +11,7 @@ import android.bluetooth.BluetoothGattServer
 import android.bluetooth.BluetoothGattServerCallback
 import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothStatusCodes
 import android.bluetooth.le.AdvertiseCallback
 import android.bluetooth.le.AdvertiseData
 import android.bluetooth.le.AdvertiseSettings
@@ -50,8 +51,13 @@ internal class BleGattServer(
 ) {
     private companion object {
         const val DEVICE_INFO_TEXT = "BlueHotspot/1"
+        const val ATT_OVERHEAD = 3
+        const val DEFAULT_ATT_MTU = 23
         const val MAX_CHUNK = 180
+        const val MAX_QUEUED_NOTIFICATIONS = 128
     }
+
+    private data class Notification(val device: BluetoothDevice, val value: ByteArray)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow<BlePeripheralState>(BlePeripheralState.Stopped)
@@ -63,6 +69,9 @@ internal class BleGattServer(
     private val decoders = mutableMapOf<String, BleFrameDecoder>()
     private val connectedDevicesByAddress = mutableMapOf<String, BluetoothDevice>()
     private val subscribedDevices = mutableSetOf<String>()
+    private val mtuByAddress = mutableMapOf<String, Int>()
+    private val notifications = ArrayDeque<Notification>()
+    private var notificationInFlight: Notification? = null
     private var server: BluetoothGattServer? = null
     private var advertiser: BluetoothLeAdvertiser? = null
     private var stateJobStarted = false
@@ -70,15 +79,36 @@ internal class BleGattServer(
     private val gattCallback = object : BluetoothGattServerCallback() {
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
             synchronized(decoders) {
+                if (server == null) return
                 if (newState == BluetoothGatt.STATE_CONNECTED) {
                     decoders[device.address] = BleFrameDecoder()
                     connectedDevicesByAddress[device.address] = device
                 } else {
                     decoders.remove(device.address)
                     connectedDevicesByAddress.remove(device.address)
-                    subscribedDevices.remove(device.address)
+                    mtuByAddress.remove(device.address)
+                    clearNotificationsLocked(device.address)
+                    if (notificationInFlight?.device?.address == device.address) {
+                        notificationInFlight = null
+                        sendNextNotificationLocked()
+                    }
                 }
                 publishConnectedDevicesLocked()
+            }
+        }
+
+        override fun onMtuChanged(device: BluetoothDevice, mtu: Int) {
+            synchronized(decoders) {
+                if (device.address in connectedDevicesByAddress) mtuByAddress[device.address] = mtu
+            }
+        }
+
+        override fun onNotificationSent(device: BluetoothDevice, status: Int) {
+            synchronized(decoders) {
+                if (notificationInFlight?.device?.address != device.address) return
+                notificationInFlight = null
+                if (status != BluetoothGatt.GATT_SUCCESS) cancelNotificationStreamLocked(device)
+                sendNextNotificationLocked()
             }
         }
 
@@ -138,7 +168,7 @@ internal class BleGattServer(
             }
             val enabled = value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
             synchronized(decoders) {
-                if (enabled) subscribedDevices.add(device.address) else subscribedDevices.remove(device.address)
+                if (enabled) subscribedDevices.add(device.address) else clearNotificationsLocked(device.address)
             }
             if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
         }
@@ -197,7 +227,7 @@ internal class BleGattServer(
             _state.value = BlePeripheralState.Failed("Unable to add GATT service")
             return
         }
-        server = localServer
+        synchronized(decoders) { server = localServer }
         advertiser = adapter.bluetoothLeAdvertiser
         val localAdvertiser = advertiser
         if (localAdvertiser == null) {
@@ -228,14 +258,19 @@ internal class BleGattServer(
     fun stop() {
         if (hasBluetoothPermissions()) advertiser?.stopAdvertising(advertiseCallback)
         advertiser = null
-        server?.close()
-        server = null
-        synchronized(decoders) {
+        val previousServer = synchronized(decoders) {
+            val current = server
+            server = null
             decoders.clear()
             connectedDevicesByAddress.clear()
             subscribedDevices.clear()
+            mtuByAddress.clear()
+            notifications.clear()
+            notificationInFlight = null
             publishConnectedDevicesLocked()
+            current
         }
+        previousServer?.close()
         _state.value = BlePeripheralState.Stopped
     }
 
@@ -317,14 +352,48 @@ internal class BleGattServer(
     }
 
     private fun send(device: BluetoothDevice, frame: BleFrame) {
-        val localServer = server ?: return
-        if (!hasBluetoothPermissions()) return
-        val value = BleFrameCodec.encode(frame)
-        value.asList().chunked(MAX_CHUNK).forEach { chunk ->
-            val characteristic = localServer.getService(BleUuids.SERVICE)?.getCharacteristic(BleUuids.EVENT) ?: return
-            @Suppress("DEPRECATION")
-            localServer.notifyCharacteristicChanged(device, characteristic, false, chunk.toByteArray())
+        synchronized(decoders) {
+            if (device.address !in subscribedDevices) return
+            val value = BleFrameCodec.encode(frame)
+            val mtu = mtuByAddress[device.address] ?: DEFAULT_ATT_MTU
+            val chunkSize = (mtu - ATT_OVERHEAD).coerceIn(DEFAULT_ATT_MTU - ATT_OVERHEAD, MAX_CHUNK)
+            val chunkCount = (value.size + chunkSize - 1) / chunkSize
+            if (notifications.size + chunkCount > MAX_QUEUED_NOTIFICATIONS) {
+                cancelNotificationStreamLocked(device)
+                return
+            }
+            for (offset in value.indices step chunkSize) {
+                val end = minOf(offset + chunkSize, value.size)
+                notifications.addLast(Notification(device, value.copyOfRange(offset, end)))
+            }
+            sendNextNotificationLocked()
         }
+    }
+
+    private fun sendNextNotificationLocked() {
+        if (notificationInFlight != null || !hasBluetoothPermissions()) return
+        val localServer = server ?: return
+        val characteristic = localServer.getService(BleUuids.SERVICE)?.getCharacteristic(BleUuids.EVENT) ?: return
+        while (notifications.isNotEmpty()) {
+            val next = notifications.removeFirst()
+            val result = localServer.notifyCharacteristicChanged(next.device, characteristic, false, next.value)
+            if (result == BluetoothStatusCodes.SUCCESS) {
+                notificationInFlight = next
+                return
+            }
+            cancelNotificationStreamLocked(next.device)
+        }
+    }
+
+    private fun clearNotificationsLocked(address: String) {
+        subscribedDevices.remove(address)
+        notifications.removeAll { it.device.address == address }
+    }
+
+    private fun cancelNotificationStreamLocked(device: BluetoothDevice) {
+        clearNotificationsLocked(device.address)
+        // A partial frame cannot be recovered on the receiver's current stream.
+        if (hasBluetoothPermissions()) server?.cancelConnection(device)
     }
 
     private fun hasBluetoothPermissions(): Boolean {

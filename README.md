@@ -18,6 +18,7 @@ device. It does not silently fall back from one method to the other.
 | Android server | Controls the Android system hotspot and exposes the BLE GATT service. | Implemented |
 | Android client | Controls an Android server over BLE. | Implemented |
 | iOS client | Controls an Android server over BLE. | Implemented; CI produces an unsigned IPA |
+| Web client | Controls an Android server over Web Bluetooth. | [Open Web Client](https://mouse233.github.io/BlueHotspot/) · [Setup and self-hosting](web/README.md) |
 | HarmonyOS NEXT client | Native ArkTS/ArkUI BLE controller. | **Experimental**; CI builds it, but on-device BLE testing is pending |
 
 ## Requirements
@@ -39,6 +40,8 @@ permission.
 
 - **Android:** Android 16 (API 36)+ with Bluetooth enabled.
 - **iOS:** iOS 17+ with Bluetooth permission.
+- **Web:** Chrome or Edge on Windows or macOS, or Chrome on Android. Bluefy on
+  iPhone or iPad is experimental. The Android server must be running nearby.
 - **HarmonyOS NEXT:** a BLE-capable HarmonyOS NEXT / OpenHarmony device, a
   compatible DevEco Studio and SDK, and Bluetooth permission. This client is
   experimental and has not yet received on-device BLE validation.
@@ -110,6 +113,7 @@ DevEco-compatible local or device test runtime. See
 android/          Android server and Android controller client
 ios/              SwiftUI iOS controller and XcodeGen specification
 harmonyos/        ArkTS/ArkUI HarmonyOS NEXT controller (experimental)
+web/              Static Web Bluetooth controller and self-hosting instructions
 docs/protocol/    Platform-neutral BLE protocol specification
 docs/             Architecture, platform notes, and project specification
 .github/          GitHub Actions workflows and the HarmonyOS setup action
