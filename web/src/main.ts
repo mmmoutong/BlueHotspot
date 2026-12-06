@@ -20,11 +20,22 @@ const statusDescription = element('status-description');
 const notice = element('notice');
 
 const defaultHelp = connectionHelp.textContent ?? '';
-const unavailable = !window.isSecureContext
-  ? 'Bluetooth requires HTTPS or localhost.'
-  : typeof navigator.bluetooth?.requestDevice !== 'function'
-    ? 'This browser cannot connect over Bluetooth. Use Chrome or Edge on desktop, Chrome on Android, or the beacio Safari extension on iPhone and iPad.'
-    : '';
+
+function unavailableReason(): string {
+  if (!window.isSecureContext) return 'Bluetooth requires HTTPS or localhost.';
+  if (typeof navigator.bluetooth?.requestDevice === 'function') return '';
+
+  const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true
+    || window.matchMedia?.('(display-mode: standalone)').matches === true;
+  const onIos = /iPad|iPhone|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (onIos && standalone) {
+    return 'Pages added to the Home Screen cannot load the beacio Safari extension. Open this page in Safari with beacio installed to control the hotspot.';
+  }
+  return 'This browser cannot connect over Bluetooth. Use Chrome or Edge on desktop, Chrome on Android, or the beacio Safari extension on iPhone and iPad.';
+}
+
+const unavailable = unavailableReason();
 
 const statusText: Record<HotspotStatus, [string, string]> = {
   IDLE: ['Hotspot off', ''],

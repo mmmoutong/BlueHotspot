@@ -30,7 +30,9 @@ device. It does not silently fall back from one method to the other.
 2. Open the [web client](https://mouse233.github.io/BlueHotspot/) in Chrome or
    Edge on Windows or macOS, or Chrome on Android. On iPhone or iPad, install
    the [beacio](https://apps.apple.com/app/beacio/id6761301368) Safari extension
-   (experimental). Safari needs it to connect over Web Bluetooth.
+   (experimental). Safari needs it to connect over Web Bluetooth. Do not add the
+   page to the Home Screen on iPhone or iPad: installed web apps cannot load
+   Safari extensions.
 3. Select **Connect device**, choose the Android server, and accept the system
    pairing prompt if it appears. You can then check, start, or stop its hotspot.
 

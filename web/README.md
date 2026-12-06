@@ -29,13 +29,14 @@ verified on an iPhone.
 
 ## Install as an app
 
-The web client ships a web app manifest, icons, and an offline cache, so it can
-be installed like a native app. In Chrome or Edge, use the install button in
-the address bar. On iPhone or iPad, open the page in a browser with Web
-Bluetooth support, tap **Share**, and choose **Add to Home Screen**. Installed
-copies open without browser chrome and start from the offline cache. Bluetooth
-access still depends on the browser or extension you use, and hotspot control
-from an installed iPhone web app has yet to be verified.
+The web client ships a web app manifest, icons, and an offline cache, so Chrome
+and Edge can install it from the address bar. Installed copies open without
+browser chrome and start from the offline cache.
+
+On iPhone and iPad, a web app added to the Home Screen runs outside Safari and
+cannot load the beacio extension, so Web Bluetooth and hotspot control are
+unavailable there. Use the page in a Safari tab with beacio installed instead;
+the Home Screen icon only helps with offline viewing.
 
 ## Develop locally or self-host
 
