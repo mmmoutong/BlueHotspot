@@ -9,17 +9,18 @@ function element<T extends HTMLElement = HTMLElement>(id: string): T {
 
 const connect = element<HTMLButtonElement>('connect');
 const refresh = element<HTMLButtonElement>('refresh');
-const start = element<HTMLButtonElement>('start');
-const stop = element<HTMLButtonElement>('stop');
+const hotspotToggle = element<HTMLButtonElement>('hotspot-toggle');
+const deviceTitle = element('device-title');
+const deviceDescription = element('device-description');
 const linkStatus = element('link-status');
-const deviceName = element('device-name');
-const connectionHelp = element('connection-help');
-const hotspotState = element('hotspot-state');
+const connectionWarning = element('connection-warning');
+const connectionWarningText = element('connection-warning-text');
+const connectionNotice = element('connection-notice');
+const hotspotNotice = element('hotspot-notice');
 const statusTitle = element('status-title');
 const statusDescription = element('status-description');
-const notice = element('notice');
 
-const defaultHelp = connectionHelp.textContent ?? '';
+const defaultDescription = deviceDescription.textContent ?? '';
 
 function unavailableReason(): string {
   if (!window.isSecureContext) return 'Bluetooth requires HTTPS or localhost.';
@@ -37,55 +38,127 @@ function unavailableReason(): string {
 
 const unavailable = unavailableReason();
 
-const statusText: Record<HotspotStatus, [string, string]> = {
-  IDLE: ['Hotspot off', ''],
-  STARTING: ['Starting hotspot', ''],
-  ACTIVE: ['Hotspot on', 'Join the hotspot in your device’s Wi-Fi settings.'],
-  STOPPING: ['Stopping hotspot', ''],
-  FAILED: ['Hotspot error', 'Check the Android server app for details.'],
-  UNSUPPORTED: ['Hotspot control unavailable', 'Check the Android server’s permission settings.'],
+interface HotspotCopy {
+  title: string;
+  description?: string;
+}
+
+const hotspotCopy: Record<HotspotStatus, HotspotCopy> = {
+  IDLE: { title: 'Hotspot is off' },
+  STARTING: { title: 'Starting hotspot…' },
+  ACTIVE: { title: 'Hotspot is on', description: 'Join the hotspot in your device’s Wi-Fi settings.' },
+  STOPPING: { title: 'Stopping hotspot…' },
+  FAILED: { title: 'Hotspot error', description: 'Check the Android server app for details.' },
+  UNSUPPORTED: { title: 'Hotspot control unavailable', description: 'Check the Android server’s permission settings.' },
 };
 
+type ConnectionState = 'disconnected' | 'choosing' | 'connecting' | 'connected';
+
 let session: BluetoothSession | undefined;
-let connection: 'disconnected' | 'choosing' | 'connecting' | 'connected' = 'disconnected';
+let connection: ConnectionState = 'disconnected';
 let hotspot: HotspotStatus | undefined;
 let action: 'refresh' | 'start' | 'stop' | undefined;
+
+function deviceName(): string {
+  return session?.device.name?.trim() || 'BlueHotspot Android server';
+}
+
+function showNotice(target: HTMLElement, text = ''): void {
+  target.textContent = text;
+  target.hidden = !text;
+}
+
+function clearNotices(): void {
+  showNotice(connectionNotice);
+  showNotice(hotspotNotice);
+}
 
 function render(): void {
   const connected = connection === 'connected';
   const busy = action !== undefined;
   const changing = hotspot === 'STARTING' || hotspot === 'STOPPING';
-  const linkText = { disconnected: 'Disconnected', choosing: 'Choosing a device',
-    connecting: 'Connecting', connected: 'Connected' };
-  const [title, description] = hotspot ? statusText[hotspot] : ['Status unknown', ''];
 
-  linkStatus.dataset.state = connection;
-  linkStatus.textContent = linkText[connection];
-  deviceName.textContent = session?.device.name || (session ? 'BlueHotspot Android server' : 'No device selected');
-  const help = unavailable || (connection === 'connecting'
-    ? 'Accept the system Bluetooth pairing prompt if it appears.' : connected ? '' : defaultHelp);
-  connectionHelp.textContent = help;
-  connectionHelp.hidden = !help;
-  connect.textContent = connected || connection === 'connecting' ? 'Disconnect'
-    : connection === 'choosing' ? 'Choose a device…' : 'Connect device';
+  // Connection card
+  if (unavailable) {
+    deviceTitle.textContent = 'Bluetooth unavailable';
+    deviceDescription.textContent = 'This browser cannot connect to your Android device.';
+    deviceDescription.hidden = false;
+    linkStatus.hidden = true;
+    connectionWarningText.textContent = unavailable;
+    connectionWarning.hidden = false;
+    connect.hidden = true;
+  } else {
+    connectionWarning.hidden = true;
+    connect.hidden = false;
+
+    if (connection === 'connected') {
+      deviceTitle.textContent = deviceName();
+      deviceDescription.hidden = true;
+      linkStatus.hidden = false;
+      linkStatus.dataset.state = 'connected';
+      linkStatus.textContent = 'Connected via Bluetooth';
+    } else if (connection === 'connecting') {
+      deviceTitle.textContent = deviceName();
+      deviceDescription.textContent = 'Accept the system Bluetooth pairing prompt if it appears.';
+      deviceDescription.hidden = false;
+      linkStatus.hidden = false;
+      linkStatus.dataset.state = 'connecting';
+      linkStatus.textContent = 'Connecting via Bluetooth';
+    } else if (connection === 'choosing') {
+      deviceTitle.textContent = 'Connect your device';
+      deviceDescription.textContent = 'Choose the BlueHotspot Android server in the device picker.';
+      deviceDescription.hidden = false;
+      linkStatus.hidden = false;
+      linkStatus.dataset.state = 'choosing';
+      linkStatus.textContent = 'Waiting for the device picker';
+    } else {
+      deviceTitle.textContent = 'Connect your device';
+      deviceDescription.textContent = defaultDescription;
+      deviceDescription.hidden = false;
+      linkStatus.hidden = true;
+    }
+  }
+
+  const disconnect = connection === 'connected' || connection === 'connecting';
+  connect.textContent = disconnect ? 'Disconnect'
+    : connection === 'choosing' ? 'Waiting for selection…' : 'Connect device';
   connect.disabled = Boolean(unavailable) || connection === 'choosing';
-  connect.classList.toggle('primary', connection === 'disconnected' || connection === 'choosing');
+  connect.classList.toggle('button-primary', !disconnect);
+  connect.classList.toggle('button-secondary', disconnect);
 
-  hotspotState.dataset.state = hotspot?.toLowerCase() ?? 'unknown';
-  statusTitle.textContent = title;
-  statusDescription.textContent = description;
-  statusDescription.hidden = !description;
-  refresh.textContent = action === 'refresh' ? 'Refreshing…' : 'Refresh';
-  start.textContent = action === 'start' ? 'Starting…' : 'Start hotspot';
-  stop.textContent = action === 'stop' ? 'Stopping…' : 'Stop hotspot';
+  // Hotspot card
+  let copy: HotspotCopy;
+  let tone: 'default' | 'active' | 'error' = 'default';
+  if (unavailable) {
+    copy = { title: 'Hotspot control is unavailable in this browser.' };
+  } else if (!connected) {
+    copy = { title: 'Connect a device to continue.' };
+  } else if (!hotspot) {
+    copy = { title: 'Checking hotspot status…' };
+  } else {
+    const shown = action === 'start' && (hotspot === 'IDLE' || hotspot === 'FAILED') ? 'STARTING'
+      : action === 'stop' && hotspot === 'ACTIVE' ? 'STOPPING'
+      : hotspot;
+    copy = hotspotCopy[shown];
+    if (shown === 'ACTIVE') tone = 'active';
+    else if (shown === 'FAILED' || shown === 'UNSUPPORTED') tone = 'error';
+  }
+
+  statusTitle.textContent = copy.title;
+  statusTitle.dataset.state = tone;
+  statusDescription.textContent = copy.description ?? '';
+  statusDescription.hidden = !copy.description;
+
+  const toggleOn = hotspot === 'ACTIVE' || hotspot === 'STOPPING';
+  const switchBusy = action === 'start' || action === 'stop' || changing;
+  hotspotToggle.setAttribute('aria-checked', String(toggleOn));
+  hotspotToggle.dataset.busy = String(switchBusy);
+  hotspotToggle.setAttribute('aria-busy', String(switchBusy));
+  hotspotToggle.disabled = !connected || busy || changing || !hotspot || hotspot === 'UNSUPPORTED';
+
+  refresh.hidden = !connected;
   refresh.disabled = !connected || busy;
-  start.disabled = !connected || busy || changing || !hotspot || hotspot === 'ACTIVE' || hotspot === 'UNSUPPORTED';
-  stop.disabled = !connected || busy || changing || hotspot !== 'ACTIVE';
-}
-
-function setNotice(text = ''): void {
-  notice.textContent = text;
-  notice.hidden = !text;
+  refresh.dataset.busy = String(action === 'refresh');
 }
 
 function resetConnection(expected: BluetoothSession | undefined): void {
@@ -95,6 +168,7 @@ function resetConnection(expected: BluetoothSession | undefined): void {
   connection = 'disconnected';
   hotspot = undefined;
   action = undefined;
+  showNotice(hotspotNotice);
   render();
 }
 
@@ -105,12 +179,12 @@ function errorText(error: unknown): string {
 async function connectDevice(): Promise<void> {
   if (session) {
     resetConnection(session);
-    setNotice();
+    showNotice(connectionNotice);
     return;
   }
   if (unavailable || connection !== 'disconnected') return;
 
-  setNotice();
+  clearNotices();
   connection = 'choosing';
   render();
   let selected: BluetoothSession | undefined;
@@ -124,12 +198,12 @@ async function connectDevice(): Promise<void> {
         render();
       },
       warning: (text) => {
-        if (session === selected) setNotice(text);
+        if (session === selected) showNotice(hotspotNotice, text);
       },
       disconnected: (text) => {
         if (session !== selected) return;
         resetConnection(selected);
-        setNotice(text);
+        showNotice(connectionNotice, text);
       },
     });
     session = selected;
@@ -146,11 +220,11 @@ async function connectDevice(): Promise<void> {
     if (session !== selected) return;
     resetConnection(selected);
     if (!selected && error instanceof DOMException && error.name === 'NotFoundError') {
-      setNotice('No device was selected. Keep the Android server running nearby, then try again.');
+      showNotice(connectionNotice, 'No device was selected. Keep the Android server running nearby, then try again.');
     } else if (selected) {
-      setNotice(`${errorText(error)} Check the Android server and accept any system pairing prompt before reconnecting.`);
+      showNotice(connectionNotice, `${errorText(error)} Check the Android server and accept any system pairing prompt before reconnecting.`);
     } else {
-      setNotice(errorText(error));
+      showNotice(connectionNotice, errorText(error));
     }
   } finally {
     clearTimeout(timer);
@@ -160,14 +234,14 @@ async function connectDevice(): Promise<void> {
 async function runAction(next: NonNullable<typeof action>): Promise<void> {
   const current = session;
   if (!current || action || connection !== 'connected') return;
-  setNotice();
+  showNotice(hotspotNotice);
   action = next;
   render();
   try {
     if (next === 'refresh') await current.readStatus();
     else await current.setHotspot(next === 'start');
   } catch (error) {
-    if (current === session) setNotice(errorText(error));
+    if (current === session) showNotice(hotspotNotice, errorText(error));
   } finally {
     if (current === session) {
       action = undefined;
@@ -177,9 +251,11 @@ async function runAction(next: NonNullable<typeof action>): Promise<void> {
 }
 
 connect.addEventListener('click', connectDevice);
+hotspotToggle.addEventListener('click', () => {
+  if (!hotspot || hotspot === 'STARTING' || hotspot === 'STOPPING' || hotspot === 'UNSUPPORTED') return;
+  void runAction(hotspot === 'ACTIVE' ? 'stop' : 'start');
+});
 refresh.addEventListener('click', () => runAction('refresh'));
-start.addEventListener('click', () => runAction('start'));
-stop.addEventListener('click', () => runAction('stop'));
 render();
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

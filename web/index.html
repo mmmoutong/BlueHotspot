@@ -2,78 +2,121 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="color-scheme" content="light dark">
     <meta name="description" content="Connect to BlueHotspot on a nearby Android device to check, start, and stop its Wi-Fi hotspot over Bluetooth.">
     <title>BlueHotspot Web</title>
     <link rel="icon" type="image/png" href="./icons/icon-192.png">
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
     <link rel="manifest" href="./manifest.webmanifest">
-    <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#1c1d20" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f3f3f5" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#141416" media="(prefers-color-scheme: dark)">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="BlueHotspot">
   </head>
   <body>
-    <div class="shell">
-      <header class="site-header">
-        <h1>BlueHotspot</h1>
-        <a href="https://github.com/mouse233/BlueHotspot">GitHub <span aria-hidden="true">↗</span></a>
+    <div class="app">
+      <header class="app-header">
+        <div class="brand">
+          <svg class="brand-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="m7 7 10 10-5 5V2l5 5L7 17"/>
+          </svg>
+          <h1>BlueHotspot</h1>
+        </div>
+        <a class="icon-button header-link" href="https://github.com/mouse233/BlueHotspot" aria-label="BlueHotspot on GitHub" title="GitHub">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+            <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
+          </svg>
+        </a>
       </header>
 
       <main>
-        <noscript><p class="notice">Enable JavaScript to connect to BlueHotspot.</p></noscript>
-        <section class="settings" aria-labelledby="connection-heading">
-          <h2 id="connection-heading">Connection</h2>
-          <div class="settings-group">
-            <div class="settings-row">
-              <div>
-                <p class="row-label">Android device</p>
-                <p id="device-name" class="secondary">No device selected</p>
-              </div>
-              <button class="button primary" id="connect" type="button" disabled>Connect device</button>
-            </div>
-            <div class="settings-row">
-              <p class="row-label">Bluetooth</p>
-              <p class="state" id="link-status" data-state="disconnected" role="status">Disconnected</p>
-            </div>
-          </div>
-          <p class="hint" id="connection-help">Open the BlueHotspot server on Android to connect.</p>
-        </section>
+        <noscript><p class="inline-alert page-alert">Enable JavaScript to connect to BlueHotspot.</p></noscript>
 
-        <section class="settings" aria-labelledby="hotspot-heading">
-          <h2 id="hotspot-heading">Wi-Fi hotspot</h2>
-          <div class="settings-group">
-            <div class="settings-row">
-              <div>
-                <p class="row-label">Status</p>
-                <div id="hotspot-state" data-state="unknown" role="status">
-                  <p class="state" id="status-title">Status unknown</p>
-                  <p class="secondary" id="status-description" hidden></p>
-                </div>
-              </div>
-              <button class="button" id="refresh" type="button" disabled>Refresh</button>
+        <div class="stack">
+          <section class="card device-card" aria-labelledby="device-title">
+            <div class="device-avatar" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                <rect width="14" height="20" x="5" y="2" rx="2" ry="2"/>
+                <path d="M12 18h.01"/>
+              </svg>
             </div>
-            <div class="settings-row controls">
-              <button class="button" id="start" type="button" disabled>Start hotspot</button>
-              <button class="button" id="stop" type="button" disabled>Stop hotspot</button>
-            </div>
-          </div>
-        </section>
-        <p class="notice" id="notice" role="status" hidden></p>
 
-        <details class="help">
-          <summary>Setup and browser support</summary>
-          <div class="help-content">
-            <p>Run the BlueHotspot Android server with its configured permission method. Click <strong>Connect device</strong>, select the Android server, and confirm the system pairing prompt if it appears. The device picker may show the server without a name.</p>
-            <p>Use Chrome or Edge on Windows or macOS, or Chrome on Android. On iPhone or iPad, install the <a href="https://apps.apple.com/app/beacio/id6761301368">beacio</a> Safari extension, then open this page in Safari. Safari without the extension cannot control Bluetooth from this page. Pages added to the Home Screen cannot load Safari extensions, so keep controlling the hotspot from a Safari tab.</p>
-            <p>Open the page once while online so a supported browser can cache it for offline use. After the hotspot starts, join it through your device’s Wi-Fi settings.</p>
-          </div>
-        </details>
+            <h2 class="device-title" id="device-title">Connect your device</h2>
+            <p class="device-description" id="device-description">Connect to your Android device via Bluetooth.</p>
+            <p class="device-status" id="link-status" data-state="disconnected" role="status" hidden>Disconnected</p>
+
+            <div class="inline-alert with-icon info" id="connection-warning" hidden>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="12" x2="12" y1="8" y2="12"/>
+                <line x1="12" x2="12.01" y1="16" y2="16"/>
+              </svg>
+              <span id="connection-warning-text"></span>
+            </div>
+            <p class="inline-alert" id="connection-notice" role="status" hidden></p>
+
+            <button class="button button-primary" id="connect" type="button" disabled>Connect device</button>
+          </section>
+
+          <section class="card hotspot-card" aria-labelledby="hotspot-title">
+            <div class="hotspot-header">
+              <h2 class="hotspot-title" id="hotspot-title">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M12 20h.01"/>
+                  <path d="M2 8.82a15 15 0 0 1 20 0"/>
+                  <path d="M5 12.859a10 10 0 0 1 14 0"/>
+                  <path d="M8.5 16.429a5 5 0 0 1 7 0"/>
+                </svg>
+                Wi-Fi hotspot
+              </h2>
+              <button class="switch" id="hotspot-toggle" type="button" role="switch" aria-checked="false" aria-labelledby="hotspot-title" aria-describedby="status-title" disabled>
+                <span class="switch-track" aria-hidden="true">
+                  <span class="switch-thumb"><span class="switch-spinner"></span></span>
+                </span>
+              </button>
+            </div>
+
+            <div class="hotspot-body">
+              <div class="hotspot-status" role="status">
+                <p class="hotspot-status-line" id="status-title" data-state="default">Connect a device to continue.</p>
+                <p class="hotspot-description" id="status-description" hidden></p>
+              </div>
+              <button class="icon-button refresh" id="refresh" type="button" aria-label="Refresh hotspot status" title="Refresh status" hidden>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
+                  <path d="M21 3v5h-5"/>
+                </svg>
+              </button>
+            </div>
+
+            <p class="inline-alert" id="hotspot-notice" role="status" hidden></p>
+          </section>
+
+          <details class="support">
+            <summary>
+              <span class="support-label">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <circle cx="12" cy="12" r="10"/>
+                  <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+                  <path d="M12 17h.01"/>
+                </svg>
+                Setup &amp; compatibility
+              </span>
+              <svg class="chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="m6 9 6 6 6-6"/>
+              </svg>
+            </summary>
+            <div class="support-content">
+              <p>Run the BlueHotspot Android server with its configured permission method. Select <strong>Connect device</strong>, choose the Android server, and confirm the system pairing prompt if it appears. The device picker may show the server without a name.</p>
+              <p>Use Chrome or Edge on Windows or macOS, or Chrome on Android. On iPhone or iPad, install the <a href="https://apps.apple.com/app/beacio/id6761301368">beacio</a> Safari extension, then open this page in Safari. Safari without the extension cannot control Bluetooth from this page. Pages added to the Home Screen cannot load Safari extensions, so keep controlling the hotspot from a Safari tab.</p>
+              <p>Open the page once while online so a supported browser can cache it for offline use. After the hotspot starts, join it through your device’s Wi-Fi settings.</p>
+            </div>
+          </details>
+        </div>
       </main>
-
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
