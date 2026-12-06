@@ -19,6 +19,7 @@ const connectionNotice = element('connection-notice');
 const hotspotNotice = element('hotspot-notice');
 const statusTitle = element('status-title');
 const statusDescription = element('status-description');
+const hotspotFoot = element('hotspot-foot');
 
 const defaultDescription = deviceDescription.textContent ?? '';
 
@@ -121,7 +122,7 @@ function render(): void {
 
   const disconnect = connection === 'connected' || connection === 'connecting';
   connect.textContent = disconnect ? 'Disconnect'
-    : connection === 'choosing' ? 'Waiting for selection…' : 'Connect device';
+    : connection === 'choosing' ? 'Waiting…' : 'Connect';
   connect.disabled = Boolean(unavailable) || connection === 'choosing';
   connect.classList.toggle('button-primary', !disconnect);
   connect.classList.toggle('button-secondary', disconnect);
@@ -159,6 +160,8 @@ function render(): void {
   refresh.hidden = !connected;
   refresh.disabled = !connected || busy;
   refresh.dataset.busy = String(action === 'refresh');
+  hotspotFoot.hidden = !connected;
+  hotspotFoot.dataset.empty = String(!copy.description);
 }
 
 function resetConnection(expected: BluetoothSession | undefined): void {
