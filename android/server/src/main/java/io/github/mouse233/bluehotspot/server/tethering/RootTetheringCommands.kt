@@ -37,31 +37,17 @@ object RootTetheringCommands {
         override suspend fun execute(): RootTetheringResult {
             val manager = systemContext.getSystemService(TetheringManager::class.java)
                 ?: return RootTetheringResult(-1, Process.myUid())
-            if (activeRequest != null) return RootTetheringResult(0, Process.myUid())
 
-            val request = TetheringManager.TetheringRequest.Builder(
-                TetheringManager.TETHERING_WIFI,
-            ).build()
-
-            return suspendCancellableCoroutine { continuation ->
-                try {
-                    manager.startTethering(
-                        request,
-                        directExecutor,
-                        object : TetheringManager.StartTetheringCallback {
-                            override fun onTetheringStarted() {
-                                activeRequest = request
-                                continuation.resume(RootTetheringResult(0, Process.myUid()))
-                            }
-
-                            override fun onTetheringFailed(error: Int) {
-                                continuation.resume(RootTetheringResult(error, Process.myUid()))
-                            }
-                        },
-                    )
-                } catch (_: Throwable) {
-                    continuation.resume(RootTetheringResult(-2, Process.myUid()))
-                }
+            val request = newRequest()
+            val result = startOnce(manager, request)
+            // A cached request may still be serving the hotspot. Only trust it when the
+            // system confirms a duplicate request; otherwise the cache was stale.
+            return if (result.errorCode == TetheringManager.TETHER_ERROR_DUPLICATE_REQUEST &&
+                activeRequest != null
+            ) {
+                RootTetheringResult(0, Process.myUid())
+            } else {
+                result
             }
         }
     }
@@ -71,30 +57,74 @@ object RootTetheringCommands {
         override suspend fun execute(): RootTetheringResult {
             val manager = systemContext.getSystemService(TetheringManager::class.java)
                 ?: return RootTetheringResult(-1, Process.myUid())
-            val request = activeRequest ?: TetheringManager.TetheringRequest.Builder(
-                TetheringManager.TETHERING_WIFI,
-            ).build()
 
-            return suspendCancellableCoroutine { continuation ->
-                try {
-                    manager.stopTethering(
-                        request,
-                        directExecutor,
-                        object : TetheringManager.StopTetheringCallback {
-                            override fun onStopTetheringSucceeded() {
-                                activeRequest = null
-                                continuation.resume(RootTetheringResult(0, Process.myUid()))
-                            }
-
-                            override fun onStopTetheringFailed(error: Int) {
-                                continuation.resume(RootTetheringResult(error, Process.myUid()))
-                            }
-                        },
-                    )
-                } catch (_: Throwable) {
-                    continuation.resume(RootTetheringResult(-2, Process.myUid()))
+            val cached = activeRequest
+            var result = stopOnce(manager, cached ?: newRequest())
+            if (result.errorCode == TetheringManager.TETHER_ERROR_UNKNOWN_REQUEST) {
+                activeRequest = null
+                if (cached != null) {
+                    // The cached request no longer maps to an active session; retry by type.
+                    result = stopOnce(manager, newRequest())
                 }
             }
+            if (result.errorCode == TetheringManager.TETHER_ERROR_NO_ERROR ||
+                result.errorCode == TetheringManager.TETHER_ERROR_UNKNOWN_REQUEST
+            ) {
+                activeRequest = null
+            }
+            return result
+        }
+    }
+
+    private fun newRequest(): TetheringManager.TetheringRequest =
+        TetheringManager.TetheringRequest.Builder(
+            TetheringManager.TETHERING_WIFI,
+        ).build()
+
+    private suspend fun startOnce(
+        manager: TetheringManager,
+        request: TetheringManager.TetheringRequest,
+    ): RootTetheringResult = suspendCancellableCoroutine { continuation ->
+        try {
+            manager.startTethering(
+                request,
+                directExecutor,
+                object : TetheringManager.StartTetheringCallback {
+                    override fun onTetheringStarted() {
+                        activeRequest = request
+                        continuation.resume(RootTetheringResult(0, Process.myUid()))
+                    }
+
+                    override fun onTetheringFailed(error: Int) {
+                        continuation.resume(RootTetheringResult(error, Process.myUid()))
+                    }
+                },
+            )
+        } catch (_: Throwable) {
+            continuation.resume(RootTetheringResult(-2, Process.myUid()))
+        }
+    }
+
+    private suspend fun stopOnce(
+        manager: TetheringManager,
+        request: TetheringManager.TetheringRequest,
+    ): RootTetheringResult = suspendCancellableCoroutine { continuation ->
+        try {
+            manager.stopTethering(
+                request,
+                directExecutor,
+                object : TetheringManager.StopTetheringCallback {
+                    override fun onStopTetheringSucceeded() {
+                        continuation.resume(RootTetheringResult(0, Process.myUid()))
+                    }
+
+                    override fun onStopTetheringFailed(error: Int) {
+                        continuation.resume(RootTetheringResult(error, Process.myUid()))
+                    }
+                },
+            )
+        } catch (_: Throwable) {
+            continuation.resume(RootTetheringResult(-2, Process.myUid()))
         }
     }
 

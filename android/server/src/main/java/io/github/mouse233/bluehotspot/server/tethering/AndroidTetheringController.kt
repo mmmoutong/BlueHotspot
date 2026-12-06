@@ -107,7 +107,7 @@ class AndroidTetheringController(
             }
             Log.i(
                 TAG,
-                "${backend.name} tethering start: error=${result.errorCode}, uid=${result.uid}",
+                "${backend.name} tethering start: error=${result.errorCode}, uid=${result.uid}, detail=${result.detail}",
             )
             when {
                 result.errorCode == TetheringManager.TETHER_ERROR_NO_ERROR -> {
@@ -152,7 +152,7 @@ class AndroidTetheringController(
             }
             Log.i(
                 TAG,
-                "${backend.name} tethering stop: error=${result.errorCode}, uid=${result.uid}",
+                "${backend.name} tethering stop: error=${result.errorCode}, uid=${result.uid}, detail=${result.detail}",
             )
             _state.value = when {
                 result.errorCode == TetheringManager.TETHER_ERROR_NO_ERROR -> {

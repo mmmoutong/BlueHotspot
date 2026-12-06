@@ -49,14 +49,7 @@ class ShizukuTetheringUserService : IShizukuTetheringService.Stub {
 
     override fun start(callback: ITetheringResultCallback) {
         val manager = managerOrReport(callback) ?: return
-        if (activeRequest != null) {
-            callback.report(TetheringManager.TETHER_ERROR_NO_ERROR, "request already active")
-            return
-        }
-
-        val request = TetheringManager.TetheringRequest.Builder(
-            TetheringManager.TETHERING_WIFI,
-        ).build()
+        val request = newRequest()
         try {
             manager.startTethering(
                 request,
@@ -68,7 +61,16 @@ class ShizukuTetheringUserService : IShizukuTetheringService.Stub {
                     }
 
                     override fun onTetheringFailed(error: Int) {
-                        callback.report(error, "start failed")
+                        // A cached request may still be serving the hotspot, but it may also be
+                        // stale (the system can stop tethering on its own, e.g. idle timeout).
+                        // Only trust the cache when the system confirms a duplicate request.
+                        if (error == TetheringManager.TETHER_ERROR_DUPLICATE_REQUEST &&
+                            activeRequest != null
+                        ) {
+                            callback.report(TetheringManager.TETHER_ERROR_NO_ERROR, "already active")
+                        } else {
+                            callback.report(error, "start failed")
+                        }
                     }
                 },
             )
@@ -79,13 +81,19 @@ class ShizukuTetheringUserService : IShizukuTetheringService.Stub {
 
     override fun stop(callback: ITetheringResultCallback) {
         val manager = managerOrReport(callback) ?: return
-        val request = activeRequest ?: TetheringManager.TetheringRequest.Builder(
-            TetheringManager.TETHERING_WIFI,
-        ).build()
+        val cached = activeRequest
+        stopWith(manager, cached, callback, retryWithoutCache = cached != null)
+    }
 
+    private fun stopWith(
+        manager: TetheringManager,
+        request: TetheringManager.TetheringRequest?,
+        callback: ITetheringResultCallback,
+        retryWithoutCache: Boolean,
+    ) {
         try {
             manager.stopTethering(
-                request,
+                request ?: newRequest(),
                 directExecutor,
                 object : TetheringManager.StopTetheringCallback {
                     override fun onStopTetheringSucceeded() {
@@ -94,6 +102,14 @@ class ShizukuTetheringUserService : IShizukuTetheringService.Stub {
                     }
 
                     override fun onStopTetheringFailed(error: Int) {
+                        if (error == TetheringManager.TETHER_ERROR_UNKNOWN_REQUEST) {
+                            // The cached request no longer maps to an active session.
+                            activeRequest = null
+                            if (retryWithoutCache) {
+                                stopWith(manager, null, callback, retryWithoutCache = false)
+                                return
+                            }
+                        }
                         callback.report(error, "stop failed")
                     }
                 },
@@ -102,6 +118,11 @@ class ShizukuTetheringUserService : IShizukuTetheringService.Stub {
             callback.report(ERROR_EXCEPTION, error.describe())
         }
     }
+
+    private fun newRequest(): TetheringManager.TetheringRequest =
+        TetheringManager.TetheringRequest.Builder(
+            TetheringManager.TETHERING_WIFI,
+        ).build()
 
     override fun check(callback: ITetheringResultCallback) {
         val manager = managerOrReport(callback) ?: return
