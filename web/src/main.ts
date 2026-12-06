@@ -47,7 +47,7 @@ interface HotspotCopy {
 const hotspotCopy: Record<HotspotStatus, HotspotCopy> = {
   IDLE: { title: 'Hotspot is off' },
   STARTING: { title: 'Starting hotspot…' },
-  ACTIVE: { title: 'Hotspot is on', description: 'Join the hotspot in your device’s Wi-Fi settings.' },
+  ACTIVE: { title: 'Hotspot is on', description: 'Join it from Wi-Fi settings.' },
   STOPPING: { title: 'Stopping hotspot…' },
   FAILED: { title: 'Hotspot error', description: 'Check the Android server app for details.' },
   UNSUPPORTED: { title: 'Hotspot control unavailable', description: 'Check the Android server’s permission settings.' },
@@ -82,7 +82,7 @@ function render(): void {
   // Connection card
   if (unavailable) {
     deviceTitle.textContent = 'Bluetooth unavailable';
-    deviceDescription.textContent = 'This browser cannot connect to your Android device.';
+    deviceDescription.textContent = 'Cannot connect over Bluetooth';
     deviceDescription.hidden = false;
     linkStatus.hidden = true;
     connectionWarningText.textContent = unavailable;
@@ -100,14 +100,14 @@ function render(): void {
       linkStatus.textContent = 'Connected via Bluetooth';
     } else if (connection === 'connecting') {
       deviceTitle.textContent = deviceName();
-      deviceDescription.textContent = 'Accept the system Bluetooth pairing prompt if it appears.';
+      deviceDescription.textContent = 'Accept the pairing prompt.';
       deviceDescription.hidden = false;
       linkStatus.hidden = false;
       linkStatus.dataset.state = 'connecting';
       linkStatus.textContent = 'Connecting via Bluetooth';
     } else if (connection === 'choosing') {
       deviceTitle.textContent = 'Connect your device';
-      deviceDescription.textContent = 'Choose the BlueHotspot Android server in the device picker.';
+      deviceDescription.textContent = 'Choose the Android server.';
       deviceDescription.hidden = false;
       linkStatus.hidden = false;
       linkStatus.dataset.state = 'choosing';
@@ -131,7 +131,7 @@ function render(): void {
   let copy: HotspotCopy;
   let tone: 'default' | 'active' | 'error' = 'default';
   if (unavailable) {
-    copy = { title: 'Hotspot control is unavailable in this browser.' };
+    copy = { title: 'Unavailable in this browser' };
   } else if (!connected) {
     copy = { title: 'Connect a device to continue.' };
   } else if (!hotspot) {

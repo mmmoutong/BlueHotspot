@@ -107,7 +107,7 @@ svg {
   max-width: 440px;
   margin-inline: auto;
   padding-block: max(16px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-bottom));
-  padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right));
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
 }
 
 .app-header {
