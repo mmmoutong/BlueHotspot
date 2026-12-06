@@ -10,8 +10,9 @@ connection using the [BlueHotspot v1 protocol](../docs/protocol/PROTOCOL.md).
 1. On the Android device, run the [BlueHotspot server](../android/README.md)
    with its chosen permission method configured. Leave the server running.
 2. Open the web client using Chrome or Edge on Windows or macOS, or Chrome on
-   Android. On iPhone or iPad, [Bluefy](https://bluefy.app/guide.html) is an
-   experimental option. Safari cannot connect over Web Bluetooth.
+   Android. On iPhone or iPad, install the
+   [beacio](https://apps.apple.com/app/beacio/id6761301368) Safari extension and
+   use it to give Safari Web Bluetooth access.
 3. Select **Connect device**, choose the nearby Android server, and accept the
    system pairing prompt if it appears. The picker may show an unnamed device.
 4. Start, stop, or refresh the hotspot status. After starting it, join from
@@ -23,7 +24,7 @@ links where the browser or operating system does not negotiate a larger MTU.
 
 Open the released page once while online to let a browser with service worker
 support cache it. You can then reopen the same URL offline while the cache is
-available. Bluefy pairing, hotspot control, and offline use have yet to be
+available. beacio pairing, hotspot control, and offline use have yet to be
 verified on an iPhone.
 
 ## Install as an app

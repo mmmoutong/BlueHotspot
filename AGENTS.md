@@ -11,7 +11,8 @@ storage, or transport to the MVP.
 The development machine is Windows. Do not attempt to build or sign the iOS
 application locally.
 
-After completing code changes:
+When a change touches `ios/` or the `Build iOS IPA` workflow, after completing
+it:
 
 1. Push the branch to GitHub or open/update a pull request.
 2. Wait for the `Build iOS IPA` GitHub Actions workflow to finish on a macOS
@@ -19,6 +20,13 @@ After completing code changes:
 3. Download the `BlueHotspot-unsigned-ipa` artifact and confirm that the
    archive was produced.
 4. Report the workflow run, commit, artifact name, and any failure logs.
+
+Changes that only touch `web/`, `android/`, HarmonyOS sources, or documentation
+do not need this iOS validation. Wait for the CI workflow for the platform you
+changed instead, and report its result. A pull request whose complete diff
+contains `ios/` changes runs `Build iOS IPA` on every push, even one that only
+changes documentation; that run validates the pull request, not just the latest
+commit.
 
 The workflow produces an unsigned IPA for compile/package validation because
 this repository does not contain Apple signing certificates or provisioning

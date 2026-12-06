@@ -23,7 +23,7 @@ const defaultHelp = connectionHelp.textContent ?? '';
 const unavailable = !window.isSecureContext
   ? 'Bluetooth requires HTTPS or localhost.'
   : typeof navigator.bluetooth?.requestDevice !== 'function'
-    ? 'This browser cannot connect over Bluetooth. Use Chrome or Edge on desktop, Chrome on Android, or try Bluefy on iPhone and iPad.'
+    ? 'This browser cannot connect over Bluetooth. Use Chrome or Edge on desktop, Chrome on Android, or the beacio Safari extension on iPhone and iPad.'
     : '';
 
 const statusText: Record<HotspotStatus, [string, string]> = {

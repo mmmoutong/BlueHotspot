@@ -28,8 +28,9 @@ device. It does not silently fall back from one method to the other.
 1. Run the BlueHotspot server on a nearby Android device with its hotspot and
    permission method configured.
 2. Open the [web client](https://mouse233.github.io/BlueHotspot/) in Chrome or
-   Edge on Windows or macOS, or Chrome on Android. On iPhone or iPad, Bluefy
-   is experimental. Safari cannot connect over Web Bluetooth.
+   Edge on Windows or macOS, or Chrome on Android. On iPhone or iPad, install
+   the [beacio](https://apps.apple.com/app/beacio/id6761301368) Safari extension
+   (experimental). Safari needs it to connect over Web Bluetooth.
 3. Select **Connect device**, choose the Android server, and accept the system
    pairing prompt if it appears. You can then check, start, or stop its hotspot.
 
