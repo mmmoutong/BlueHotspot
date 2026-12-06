@@ -4,12 +4,12 @@
   --panel: #ffffff;
   --panel-hover: #fafafa;
   --text: #17171a;
-  --secondary: #5c5c66;
-  --muted: #8a8a93;
+  --secondary: #56565f;
+  --muted: #6f6f79;
   --accent: #3b6fe0;
   --accent-hover: #2f61cd;
   --on-accent: #ffffff;
-  --icon: #7a7a83;
+  --icon: #63636d;
   --success: #1a9d55;
   --warn: #b07a17;
   --error: #c0392f;
@@ -37,12 +37,12 @@
     --panel: #18181b;
     --panel-hover: #1e1e22;
     --text: #f2f2f3;
-    --secondary: #a3a3ac;
-    --muted: #76767f;
+    --secondary: #b0b0b9;
+    --muted: #9a9aa2;
     --accent: #7ea6ff;
     --accent-hover: #93b6ff;
     --on-accent: #0f0f11;
-    --icon: #8b8b95;
+    --icon: #a2a2ab;
     --success: #48c98a;
     --warn: #d8a94a;
     --error: #f28b82;
@@ -107,7 +107,7 @@ svg {
   max-width: 440px;
   margin-inline: auto;
   padding-block: max(16px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-bottom));
-  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right));
 }
 
 .app-header {
@@ -132,10 +132,10 @@ svg {
 }
 
 .app-header h1 {
-  font-size: 15px;
+  font-size: 19px;
   font-weight: 600;
   line-height: 1.2;
-  letter-spacing: -0.006em;
+  letter-spacing: -0.018em;
 }
 
 .header-link {
@@ -177,16 +177,16 @@ main {
 .row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
+  gap: 10px;
+  padding: 11px 12px;
 }
 
 .row-icon {
   display: grid;
   flex: none;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   color: var(--icon);
 }
 
@@ -260,7 +260,7 @@ main {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 14px;
+  margin: 0 12px;
   padding: 9px 0 10px;
   border-top: 1px solid var(--border);
 }
@@ -286,7 +286,7 @@ main {
 }
 
 .inline-alert {
-  margin: 0 14px 12px;
+  margin: 0 12px 12px;
   padding: 9px 10px;
   border-radius: var(--radius-control);
   background: var(--error-bg);
