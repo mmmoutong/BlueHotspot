@@ -3,7 +3,13 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 
 const output = new URL('../dist/', import.meta.url);
 const assetNames = (await readdir(new URL('assets/', output))).sort();
-const precache = ['index.html', ...assetNames.map(name => `assets/${name}`)];
+const iconNames = (await readdir(new URL('icons/', output))).sort();
+const precache = [
+  'index.html',
+  'manifest.webmanifest',
+  ...iconNames.map(name => `icons/${name}`),
+  ...assetNames.map(name => `assets/${name}`),
+];
 
 function offlinePage(version, files) {
   const scope = self.registration.scope;

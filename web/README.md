@@ -26,6 +26,16 @@ support cache it. You can then reopen the same URL offline while the cache is
 available. Bluefy pairing, hotspot control, and offline use have yet to be
 verified on an iPhone.
 
+## Install as an app
+
+The web client ships a web app manifest, icons, and an offline cache, so it can
+be installed like a native app. In Chrome or Edge, use the install button in
+the address bar. On iPhone or iPad, open the page in a browser with Web
+Bluetooth support, tap **Share**, and choose **Add to Home Screen**. Installed
+copies open without browser chrome and start from the offline cache. Bluetooth
+access still depends on the browser or extension you use, and hotspot control
+from an installed iPhone web app has yet to be verified.
+
 ## Develop locally or self-host
 
 From `web/` with Node.js 24 and npm:
