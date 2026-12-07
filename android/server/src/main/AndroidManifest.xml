@@ -17,6 +17,7 @@
     <application
         android:name=".BlueHotspotApplication"
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
         android:label="BlueHotspot"
         android:supportsRtl="true"
         android:theme="@style/Theme.BlueHotspot">
@@ -39,9 +40,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity
-            android:name=".PrivilegeSettingsActivity"
-            android:exported="false" />
         <service
             android:name=".tethering.RootTetheringService"
             android:exported="false"

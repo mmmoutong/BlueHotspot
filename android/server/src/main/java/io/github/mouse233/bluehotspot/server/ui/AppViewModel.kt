@@ -30,6 +30,10 @@ class AppViewModel(
         privileges.refresh(backend)
     }
 
+    fun refreshSelectedPrivilege() {
+        privileges.refresh(privileges.selectedBackend)
+    }
+
     fun start() {
         controller.start()
     }

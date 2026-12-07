@@ -1,22 +1,19 @@
 package io.github.mouse233.bluehotspot.server
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import io.github.mouse233.bluehotspot.server.ble.BleControlForegroundService
 import io.github.mouse233.bluehotspot.server.ui.AppViewModel
-import io.github.mouse233.bluehotspot.server.ui.HomeScreen
+import io.github.mouse233.bluehotspot.server.ui.navigation.ServerNavHost
 import io.github.mouse233.bluehotspot.server.ui.theme.BlueHotspotTheme
 
 class MainActivity : ComponentActivity() {
@@ -46,19 +43,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             BlueHotspotTheme {
-                val state by viewModel.state.collectAsState()
-                val privilegeState by viewModel.privilegeState.collectAsState()
-                val connectedDevices by viewModel.connectedDevices.collectAsState()
-                HomeScreen(
-                    state = state,
-                    privilegeState = privilegeState,
-                    connectedDevices = connectedDevices,
-                    onStart = viewModel::start,
-                    onStop = viewModel::stop,
-                    onOpenPrivilegeSettings = {
-                        startActivity(Intent(this@MainActivity, PrivilegeSettingsActivity::class.java))
-                    },
-                )
+                ServerNavHost(viewModel)
             }
         }
         startBleIfPermitted()
