@@ -1,7 +1,7 @@
 import './style.css';
 import { BluetoothSession, chooseDevice, type HotspotStatus } from './bluetooth.ts';
 
-function element<T extends HTMLElement = HTMLElement>(id: string): T {
+function element<T extends Element = HTMLElement>(id: string): T {
   const node = document.querySelector<T>(`#${id}`);
   if (!node) throw new Error(`Missing page element: ${id}`);
   return node;
@@ -21,6 +21,8 @@ const statusTitle = element('status-title');
 const statusDescription = element('status-description');
 const hotspotFoot = element('hotspot-foot');
 const deviceBattery = element('device-battery');
+const deviceBatteryIcon = element<SVGUseElement>('device-battery-icon');
+const deviceBatteryLevel = element('device-battery-level');
 
 const defaultDescription = deviceDescription.textContent ?? '';
 
@@ -122,12 +124,12 @@ function render(): void {
     }
   }
 
-  const showBattery = connection === 'connected' && battery !== null;
-  deviceBattery.hidden = !showBattery;
-  if (showBattery) {
-    deviceBattery.textContent = `${battery}%`;
-    deviceBattery.dataset.low = String(battery! <= 20);
-    deviceBattery.style.setProperty('--level', String(battery));
+  deviceBattery.hidden = !connected || battery === null;
+  if (battery !== null) {
+    const icon = battery < 10 ? 'empty' : battery < 35 ? 'low' : battery < 75 ? 'medium' : 'full';
+    deviceBatteryIcon.setAttribute('href', `#battery-${icon}`);
+    deviceBatteryLevel.textContent = `${battery}%`;
+    deviceBattery.dataset.low = String(battery <= 20);
   }
 
   const disconnect = connection === 'connected' || connection === 'connecting';
