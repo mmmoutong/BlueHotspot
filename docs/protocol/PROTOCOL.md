@@ -26,6 +26,7 @@ implementations must not use a Bluetooth MAC address as an identity decision.
 ```text
 HELLO HELLO_ACK GET_STATUS STATUS START_HOTSPOT HOTSPOT_STARTING
 HOTSPOT_READY HOTSPOT_FAILED STOP_HOTSPOT HOTSPOT_STOPPED PING PONG ERROR
+GET_BATTERY BATTERY
 ```
 
 Every request has a request ID. Implementations must reject malformed frames,
@@ -63,10 +64,18 @@ with `INVALID_MESSAGE`.
 | 11 | `PING` |
 | 12 | `PONG` |
 | 13 | `ERROR` |
+| 14 | `GET_BATTERY` |
+| 15 | `BATTERY` |
 
-`HELLO` and `GET_STATUS` have an empty payload. `STATUS` and hotspot events
-use `IDLE`, `STARTING`, `ACTIVE`, `STOPPING`, `FAILED`, or `UNSUPPORTED`.
-Error payloads use the stable names in `ERROR_CODES.md`.
+`HELLO`, `GET_STATUS`, and `GET_BATTERY` have an empty payload. `STATUS` and
+hotspot events use `IDLE`, `STARTING`, `ACTIVE`, `STOPPING`, `FAILED`, or
+`UNSUPPORTED`. Error payloads use the stable names in `ERROR_CODES.md`.
+
+`BATTERY` payloads are the Android device's battery level as a decimal integer
+from `0` to `100`, without a percent sign. A server that cannot read the level
+replies with `ERROR` and the `BATTERY_UNAVAILABLE` code. Servers built before
+`GET_BATTERY` existed answer with `ERROR` and `UNKNOWN_REQUEST`, so a client
+must treat both codes as "no level available" instead of surfacing an error.
 
 `PAIR_REQUEST`, `PAIR_APPROVED`, and `PAIR_REJECTED` are reserved for a future
 app-level trust flow; BLE link encryption is the v1 authentication boundary.

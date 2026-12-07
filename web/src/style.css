@@ -215,6 +215,10 @@ main {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .row-status::before {
@@ -224,6 +228,34 @@ main {
   height: 6px;
   border-radius: 50%;
   background: var(--muted);
+}
+
+.row-battery {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--secondary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.row-battery::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 7px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  background:
+    linear-gradient(currentColor, currentColor) left center / calc(var(--level, 100) * 12px / 100) 3px no-repeat content-box;
+  box-shadow: 6px 0 0 -5px currentColor;
+}
+
+.row-battery[data-low="true"] {
+  color: var(--error);
 }
 
 .row-status[data-state="connected"]::before {

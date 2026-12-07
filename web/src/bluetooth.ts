@@ -22,9 +22,13 @@ const protocolErrors: Record<string, string> = {
 
 interface SessionEvents {
   status: (status: HotspotStatus) => void;
+  battery: (level: number) => void;
   warning: (message: string) => void;
   disconnected: (message: string) => void;
 }
+
+/** Error codes an older server uses when it has no battery support. */
+const batteryUnsupported = new Set(['BATTERY_UNAVAILABLE', 'UNKNOWN_REQUEST']);
 
 interface PendingRequest {
   id: string;
@@ -69,6 +73,13 @@ export class BluetoothSession {
     const hello = await this.request(message.hello, message.helloAck);
     if (hello.payload !== 'v1') throw new Error('This Android server uses a different BlueHotspot protocol version.');
     await this.readStatus();
+    await this.refreshBattery().catch(() => undefined);
+  }
+
+  /** Re-reads the Android device's battery level and reports it through events. */
+  async refreshBattery(): Promise<void> {
+    const level = await this.readBattery();
+    if (level !== null) this.events.battery(level);
   }
 
   async readStatus(): Promise<HotspotStatus> {
@@ -76,6 +87,14 @@ export class BluetoothSession {
     const status = this.statusFrom(frame);
     if (!status) throw new Error('The Android server returned an unrecognized hotspot status.');
     return status;
+  }
+
+  /** Returns the Android device's battery percentage, or null when the server cannot report one. */
+  async readBattery(): Promise<number | null> {
+    const frame = await this.request(message.getBattery, message.battery, batteryUnsupported);
+    if (frame.type === message.error) return null;
+    const level = Number.parseInt(frame.payload, 10);
+    return Number.isInteger(level) && level >= 0 && level <= 100 ? level : null;
   }
 
   async setHotspot(enabled: boolean): Promise<void> {
@@ -121,7 +140,11 @@ export class BluetoothSession {
     }
   }
 
-  private async request(type: Frame['type'], responseType: Frame['type']): Promise<Frame> {
+  private async request(
+    type: Frame['type'],
+    responseType: Frame['type'],
+    toleratedErrors: ReadonlySet<string> = new Set(),
+  ): Promise<Frame> {
     this.ensureOpen();
     if (this.pending) throw new Error('Another Bluetooth request is already in progress.');
     const id = crypto.randomUUID();
@@ -131,9 +154,9 @@ export class BluetoothSession {
       this.pending = {
         id,
         receive: (frame) => {
-          if (frame.type === message.error) {
+          if (frame.type === message.error && !toleratedErrors.has(frame.payload)) {
             reject(new Error(protocolErrors[frame.payload] ?? `Android server error (${frame.payload}).`));
-          } else if (frame.type === responseType) {
+          } else if (frame.type === responseType || frame.type === message.error) {
             resolve(frame);
           }
         },

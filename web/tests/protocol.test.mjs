@@ -32,3 +32,10 @@ test('malformed input clears a frame stream without contaminating the next messa
   assert.deepEqual(decoder.append(encodeFrame(frame)), [frame]);
   assert.throws(() => encodeFrame({ ...frame, payload: 'a'.repeat(513) }), /too large/);
 });
+
+test('battery messages keep the v1 wire format', () => {
+  const request = encodeFrame({ type: message.getBattery, requestId, payload: '' });
+  assert.deepEqual(Buffer.from(request), Buffer.from('0012010e00112233445566778899aabbccddeeff', 'hex'));
+  const reply = { type: message.battery, requestId, payload: '87' };
+  assert.deepEqual(new FrameDecoder().append(encodeFrame(reply)), [reply]);
+});

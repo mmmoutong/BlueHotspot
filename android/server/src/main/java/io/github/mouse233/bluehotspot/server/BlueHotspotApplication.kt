@@ -1,6 +1,7 @@
 package io.github.mouse233.bluehotspot.server
 
 import android.app.Application
+import io.github.mouse233.bluehotspot.server.battery.BatteryLevelProvider
 import io.github.mouse233.bluehotspot.server.ble.BleGattServer
 import io.github.mouse233.bluehotspot.server.privilege.PrivilegeController
 import io.github.mouse233.bluehotspot.server.settings.PrivilegeSettingsRepository
@@ -24,7 +25,7 @@ class BlueHotspotApplication : Application() {
         val settings = PrivilegeSettingsRepository(this)
         privilegeController = PrivilegeController(this, settings)
         tetheringController = AndroidTetheringController(this, privilegeController)
-        bleGattServer = BleGattServer(this, tetheringController)
+        bleGattServer = BleGattServer(this, tetheringController, BatteryLevelProvider.fromSystem(this))
     }
 }
 

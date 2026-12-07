@@ -20,6 +20,7 @@ const hotspotNotice = element('hotspot-notice');
 const statusTitle = element('status-title');
 const statusDescription = element('status-description');
 const hotspotFoot = element('hotspot-foot');
+const deviceBattery = element('device-battery');
 
 const defaultDescription = deviceDescription.textContent ?? '';
 
@@ -58,6 +59,7 @@ type ConnectionState = 'disconnected' | 'choosing' | 'connecting' | 'connected';
 let session: BluetoothSession | undefined;
 let connection: ConnectionState = 'disconnected';
 let hotspot: HotspotStatus | undefined;
+let battery: number | null = null;
 let action: 'refresh' | 'start' | 'stop' | undefined;
 
 function deviceName(): string {
@@ -97,27 +99,35 @@ function render(): void {
       deviceDescription.hidden = true;
       linkStatus.hidden = false;
       linkStatus.dataset.state = 'connected';
-      linkStatus.textContent = 'Connected via Bluetooth';
+      linkStatus.textContent = 'Connected';
     } else if (connection === 'connecting') {
       deviceTitle.textContent = deviceName();
       deviceDescription.textContent = 'Accept the pairing prompt.';
       deviceDescription.hidden = false;
       linkStatus.hidden = false;
       linkStatus.dataset.state = 'connecting';
-      linkStatus.textContent = 'Connecting via Bluetooth';
+      linkStatus.textContent = 'Connecting…';
     } else if (connection === 'choosing') {
       deviceTitle.textContent = 'Connect your device';
       deviceDescription.textContent = 'Choose the Android server.';
       deviceDescription.hidden = false;
       linkStatus.hidden = false;
       linkStatus.dataset.state = 'choosing';
-      linkStatus.textContent = 'Waiting for the device picker';
+      linkStatus.textContent = 'Waiting for picker';
     } else {
       deviceTitle.textContent = 'Connect your device';
       deviceDescription.textContent = defaultDescription;
       deviceDescription.hidden = false;
       linkStatus.hidden = true;
     }
+  }
+
+  const showBattery = connection === 'connected' && battery !== null;
+  deviceBattery.hidden = !showBattery;
+  if (showBattery) {
+    deviceBattery.textContent = `${battery}%`;
+    deviceBattery.dataset.low = String(battery! <= 20);
+    deviceBattery.style.setProperty('--level', String(battery));
   }
 
   const disconnect = connection === 'connected' || connection === 'connecting';
@@ -170,6 +180,7 @@ function resetConnection(expected: BluetoothSession | undefined): void {
   session = undefined;
   connection = 'disconnected';
   hotspot = undefined;
+  battery = null;
   action = undefined;
   showNotice(hotspotNotice);
   render();
@@ -198,6 +209,11 @@ async function connectDevice(): Promise<void> {
       status: (status) => {
         if (session !== selected) return;
         hotspot = status;
+        render();
+      },
+      battery: (level) => {
+        if (session !== selected) return;
+        battery = level;
         render();
       },
       warning: (text) => {

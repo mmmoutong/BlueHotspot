@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { BluetoothSession } from '../src/bluetooth.ts';
 import { encodeFrame, FrameDecoder, message, uuid } from '../src/protocol.ts';
 
-function mockPeripheral({ legacyWrite = false } = {}) {
+function mockPeripheral({ legacyWrite = false, battery = 87, batterySupport = true } = {}) {
   const device = new EventTarget();
   const notifications = new EventTarget();
   const operations = [];
@@ -27,6 +27,10 @@ function mockPeripheral({ legacyWrite = false } = {}) {
       if (frame.type === message.hello) notify(message.helloAck, 'v1', frame.requestId);
       if (frame.type === message.getStatus) {
         notify(message.status, hotspot, frame.requestId);
+      }
+      if (frame.type === message.getBattery) {
+        if (!batterySupport) notify(message.error, 'UNKNOWN_REQUEST', frame.requestId);
+        else notify(message.battery, String(battery), frame.requestId);
       }
       if (frame.type === message.start) {
         hotspot = 'ACTIVE';
@@ -55,6 +59,11 @@ function mockPeripheral({ legacyWrite = false } = {}) {
   return { device, operations, notify };
 }
 
+function openSession(device, overrides = {}) {
+  const events = { status: () => {}, battery: () => {}, warning: () => {}, disconnected: () => {}, ...overrides };
+  return new BluetoothSession(device, events);
+}
+
 test('the session pairs through an encrypted read, subscribes, and confirms start and stop', async () => {
   const { device, operations } = mockPeripheral();
   const statuses = [];
@@ -64,7 +73,7 @@ test('the session pairs through an encrypted read, subscribes, and confirms star
     await session.setHotspot(true);
     await session.setHotspot(false);
     assert.deepEqual(operations, ['encrypted read', 'subscribe', message.hello, message.getStatus,
-      message.start, message.getStatus, message.stop, message.getStatus]);
+      message.getBattery, message.start, message.getStatus, message.stop, message.getStatus]);
     assert.deepEqual(statuses, ['IDLE', 'ACTIVE', 'ACTIVE', 'IDLE', 'IDLE']);
   } finally {
     session.disconnect();
@@ -85,4 +94,47 @@ test('older Web Bluetooth write APIs work and disconnect removes notification li
   assert.deepEqual(statuses, ['IDLE']);
   assert.equal(disconnects.length, 1);
   await assert.rejects(session.readStatus(), /connection closed/);
+});
+
+test('the session reads the device battery level after connecting', async () => {
+  const { device } = mockPeripheral({ battery: 87 });
+  const levels = [];
+  const session = openSession(device, { battery: (level) => levels.push(level) });
+  try {
+    await session.open();
+    assert.deepEqual(levels, [87]);
+  } finally {
+    session.disconnect();
+  }
+});
+
+test('a server without GET_BATTERY reports no level instead of a warning', async () => {
+  const { device } = mockPeripheral({ batterySupport: false });
+  const levels = [];
+  const warnings = [];
+  const session = openSession(device, {
+    battery: (level) => levels.push(level),
+    warning: (text) => warnings.push(text),
+  });
+  try {
+    await session.open();
+    assert.deepEqual(levels, []);
+    assert.deepEqual(warnings, []);
+    assert.equal(await session.readBattery(), null);
+  } finally {
+    session.disconnect();
+  }
+});
+
+test('an out-of-range battery payload is ignored', async () => {
+  const { device } = mockPeripheral({ battery: 150 });
+  const levels = [];
+  const session = openSession(device, { battery: (level) => levels.push(level) });
+  try {
+    await session.open();
+    assert.deepEqual(levels, []);
+    assert.equal(await session.readBattery(), null);
+  } finally {
+    session.disconnect();
+  }
 });

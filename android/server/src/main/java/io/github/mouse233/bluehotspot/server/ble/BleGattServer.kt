@@ -21,6 +21,7 @@ import android.content.pm.PackageManager
 import android.os.ParcelUuid
 import android.os.Build
 import androidx.core.content.ContextCompat
+import io.github.mouse233.bluehotspot.server.battery.BatteryLevelProvider
 import io.github.mouse233.bluehotspot.server.tethering.TetheringController
 import io.github.mouse233.bluehotspot.server.tethering.TetheringState
 import java.util.UUID
@@ -48,6 +49,7 @@ data class BleConnectedDevice(
 internal class BleGattServer(
     private val context: Context,
     private val tethering: TetheringController,
+    private val battery: BatteryLevelProvider,
 ) {
     private companion object {
         const val DEVICE_INFO_TEXT = "BlueHotspot/1"
@@ -289,6 +291,7 @@ internal class BleGattServer(
             BleMessage.HELLO -> send(device, frame.copy(type = BleMessage.HELLO_ACK, payload = "v1"))
             BleMessage.GET_STATUS -> sendStatus(device, frame.requestId, tethering.state.value)
             BleMessage.PING -> send(device, frame.copy(type = BleMessage.PONG))
+            BleMessage.GET_BATTERY -> sendBattery(device, frame.requestId)
             BleMessage.START_HOTSPOT -> {
                 send(device, frame.copy(type = BleMessage.HOTSPOT_STARTING))
                 tethering.start()
@@ -336,6 +339,16 @@ internal class BleGattServer(
                 )
             }
             .sortedBy { it.name.lowercase() }
+    }
+
+    private fun sendBattery(device: BluetoothDevice, requestId: UUID) {
+        val level = battery.read()
+        val frame = if (level == null) {
+            BleFrame(BleMessage.ERROR, requestId, "BATTERY_UNAVAILABLE")
+        } else {
+            BleFrame(BleMessage.BATTERY, requestId, level.coerceIn(0, 100).toString())
+        }
+        send(device, frame)
     }
 
     private fun sendStatus(device: BluetoothDevice, requestId: UUID, state: TetheringState) {

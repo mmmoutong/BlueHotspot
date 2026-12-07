@@ -70,9 +70,13 @@ user that permission.
 The controller discovers the Android server's encrypted GATT service, pairs at
 the system level, and sends a small set of versioned commands:
 
-`HELLO`, `GET_STATUS`, `START_HOTSPOT`, `STOP_HOTSPOT`, and `PING`.
+`HELLO`, `GET_STATUS`, `START_HOTSPOT`, `STOP_HOTSPOT`, `GET_BATTERY`, and
+`PING`.
 
-The Android server returns status, lifecycle events, and stable error names.
+The Android server returns status, lifecycle events, the device battery level,
+and stable error names. Older servers answer `GET_BATTERY` with
+`UNKNOWN_REQUEST`, so clients treat a missing level as unavailable rather than
+as a failure.
 BLE link encryption and bonding are the v1 authentication boundary. Full
 application-level identity management, trusted-peer revocation,
 challenge-response, and replay protection are deferred to a later iteration.

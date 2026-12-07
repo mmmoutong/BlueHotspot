@@ -19,6 +19,8 @@ export const message = {
   ping: 11,
   pong: 12,
   error: 13,
+  getBattery: 14,
+  battery: 15,
 } as const;
 
 type MessageType = (typeof message)[keyof typeof message];

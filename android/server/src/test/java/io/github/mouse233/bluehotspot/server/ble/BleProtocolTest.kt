@@ -36,6 +36,22 @@ class BleProtocolTest {
             BleFrameCodec.encode(BleFrame(BleMessage.STATUS, UUID.randomUUID(), "x".repeat(513)))
         }
     }
+
+    @Test
+    fun `battery messages keep the v1 wire format`() {
+        val id = UUID.fromString("00112233-4455-6677-8899-aabbccddeeff")
+        val request = BleFrameCodec.encode(BleFrame(BleMessage.GET_BATTERY, id, ""))
+        assertEquals(20, request.size)
+        assertEquals(BleMessage.GET_BATTERY.code, request[3].toInt())
+        val roundTripped = BleFrameDecoder().append(request)
+        assertEquals(listOf(BleFrame(BleMessage.GET_BATTERY, id, "")), roundTripped)
+
+        val reply = BleFrameCodec.encode(BleFrame(BleMessage.BATTERY, id, "87"))
+        assertEquals(
+            listOf(BleFrame(BleMessage.BATTERY, id, "87")),
+            BleFrameDecoder().append(reply),
+        )
+    }
 }
 
 
