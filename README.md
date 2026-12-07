@@ -74,9 +74,8 @@ the system level, and sends a small set of versioned commands:
 `PING`.
 
 The Android server returns status, lifecycle events, the device battery level,
-and stable error names. Older servers answer `GET_BATTERY` with
-`UNKNOWN_REQUEST`, so clients treat a missing level as unavailable rather than
-as a failure.
+and stable error names. The web client requests the battery level once per
+connection. A missing battery level leaves hotspot control available.
 BLE link encryption and bonding are the v1 authentication boundary. Full
 application-level identity management, trusted-peer revocation,
 challenge-response, and replay protection are deferred to a later iteration.

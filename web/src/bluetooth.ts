@@ -27,8 +27,7 @@ interface SessionEvents {
   disconnected: (message: string) => void;
 }
 
-/** Error codes an older server uses when it has no battery support. */
-const batteryUnsupported = new Set(['BATTERY_UNAVAILABLE', 'UNKNOWN_REQUEST']);
+const requestTimeoutMs = 8_000;
 
 interface PendingRequest {
   id: string;
@@ -45,6 +44,8 @@ export class BluetoothSession {
   private command?: BluetoothRemoteGATTCharacteristic;
   private notifications?: BluetoothRemoteGATTCharacteristic;
   private pending?: PendingRequest;
+  private batteryRequest?: { id: string; legacyErrorDeadline: number };
+  private writeQueue = Promise.resolve();
   private closed = false;
   readonly device: BluetoothDevice;
   private readonly events: SessionEvents;
@@ -73,13 +74,11 @@ export class BluetoothSession {
     const hello = await this.request(message.hello, message.helloAck);
     if (hello.payload !== 'v1') throw new Error('This Android server uses a different BlueHotspot protocol version.');
     await this.readStatus();
-    await this.refreshBattery().catch(() => undefined);
-  }
-
-  /** Re-reads the Android device's battery level and reports it through events. */
-  async refreshBattery(): Promise<void> {
-    const level = await this.readBattery();
-    if (level !== null) this.events.battery(level);
+    const id = crypto.randomUUID();
+    this.batteryRequest = { id, legacyErrorDeadline: performance.now() + requestTimeoutMs };
+    void this.write({ type: message.getBattery, requestId: id, payload: '' }).catch(() => {
+      this.batteryRequest = undefined;
+    });
   }
 
   async readStatus(): Promise<HotspotStatus> {
@@ -87,14 +86,6 @@ export class BluetoothSession {
     const status = this.statusFrom(frame);
     if (!status) throw new Error('The Android server returned an unrecognized hotspot status.');
     return status;
-  }
-
-  /** Returns the Android device's battery percentage, or null when the server cannot report one. */
-  async readBattery(): Promise<number | null> {
-    const frame = await this.request(message.getBattery, message.battery, batteryUnsupported);
-    if (frame.type === message.error) return null;
-    const level = Number.parseInt(frame.payload, 10);
-    return Number.isInteger(level) && level >= 0 && level <= 100 ? level : null;
   }
 
   async setHotspot(enabled: boolean): Promise<void> {
@@ -117,6 +108,7 @@ export class BluetoothSession {
   disconnect(): void {
     if (this.closed) return;
     this.closed = true;
+    this.batteryRequest = undefined;
     this.notifications?.removeEventListener('characteristicvaluechanged', this.onNotification);
     this.device.removeEventListener('gattserverdisconnected', this.onDisconnected);
     this.pending?.reject(new Error('The Bluetooth connection closed.'));
@@ -127,36 +119,37 @@ export class BluetoothSession {
     if (this.closed) throw new Error('The Bluetooth connection closed.');
   }
 
-  private async write(frame: Frame): Promise<void> {
-    this.ensureOpen();
-    const characteristic = this.command;
-    if (!characteristic) throw new Error('The Bluetooth command channel is unavailable.');
-    const bytes = encodeFrame(frame);
-    // All v1 commands here have empty payloads and fit in the default 20-byte ATT value.
-    if (typeof characteristic.writeValueWithResponse === 'function') {
-      await characteristic.writeValueWithResponse(bytes);
-    } else {
-      await characteristic.writeValue(bytes);
-    }
+  private write(frame: Frame): Promise<void> {
+    // Serialize GATT writes without holding up later writes until a reply arrives.
+    const queued = this.writeQueue.then(async () => {
+      this.ensureOpen();
+      const characteristic = this.command;
+      if (!characteristic) throw new Error('The Bluetooth command channel is unavailable.');
+      const bytes = encodeFrame(frame);
+      // All v1 commands here have empty payloads and fit in the default 20-byte ATT value.
+      if (typeof characteristic.writeValueWithResponse === 'function') {
+        await characteristic.writeValueWithResponse(bytes);
+      } else {
+        await characteristic.writeValue(bytes);
+      }
+    });
+    this.writeQueue = queued.catch(() => undefined);
+    return queued;
   }
 
-  private async request(
-    type: Frame['type'],
-    responseType: Frame['type'],
-    toleratedErrors: ReadonlySet<string> = new Set(),
-  ): Promise<Frame> {
+  private async request(type: Frame['type'], responseType: Frame['type']): Promise<Frame> {
     this.ensureOpen();
     if (this.pending) throw new Error('Another Bluetooth request is already in progress.');
     const id = crypto.randomUUID();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const response = new Promise<Frame>((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error('The Android server did not respond over Bluetooth.')), 8_000);
+      timer = setTimeout(() => reject(new Error('The Android server did not respond over Bluetooth.')), requestTimeoutMs);
       this.pending = {
         id,
         receive: (frame) => {
-          if (frame.type === message.error && !toleratedErrors.has(frame.payload)) {
+          if (frame.type === message.error) {
             reject(new Error(protocolErrors[frame.payload] ?? `Android server error (${frame.payload}).`));
-          } else if (frame.type === responseType || frame.type === message.error) {
+          } else if (frame.type === responseType) {
             resolve(frame);
           }
         },
@@ -170,6 +163,26 @@ export class BluetoothSession {
       clearTimeout(timer);
       this.pending = undefined;
     }
+  }
+
+  private handleBatteryReply(frame: Frame): boolean {
+    const request = this.batteryRequest;
+    if (!request) return false;
+    if (frame.requestId === request.id && (frame.type === message.battery || frame.type === message.error)) {
+      this.batteryRequest = undefined;
+      if (frame.type === message.battery && /^\d{1,3}$/.test(frame.payload)) {
+        const level = Number(frame.payload);
+        if (level <= 100) this.events.battery(level);
+      }
+      return true;
+    }
+    // Older servers reject an unknown message type before decoding its request ID.
+    if (frame.type === message.error && frame.payload === 'INVALID_MESSAGE'
+      && frame.requestId !== this.pending?.id && performance.now() <= request.legacyErrorDeadline) {
+      this.batteryRequest = undefined;
+      return true;
+    }
+    return false;
   }
 
   private statusFrom(frame: Frame): HotspotStatus | undefined {
@@ -188,6 +201,7 @@ export class BluetoothSession {
     if (!value || this.closed) return;
     try {
       for (const frame of this.decoder.append(new Uint8Array(value.buffer, value.byteOffset, value.byteLength))) {
+        if (this.handleBatteryReply(frame)) continue;
         const status = this.statusFrom(frame);
         if (status) this.events.status(status);
         if (this.pending?.id === frame.requestId) {

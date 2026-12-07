@@ -74,8 +74,11 @@ hotspot events use `IDLE`, `STARTING`, `ACTIVE`, `STOPPING`, `FAILED`, or
 `BATTERY` payloads are the Android device's battery level as a decimal integer
 from `0` to `100`, without a percent sign. A server that cannot read the level
 replies with `ERROR` and the `BATTERY_UNAVAILABLE` code. Servers built before
-`GET_BATTERY` existed answer with `ERROR` and `UNKNOWN_REQUEST`, so a client
-must treat both codes as "no level available" instead of surfacing an error.
+`GET_BATTERY` existed may reject the unknown message type with `INVALID_MESSAGE`
+and an unrelated request ID. A client can also receive `UNKNOWN_REQUEST` with
+the original request ID. Battery reporting is optional. A client must allow
+hotspot control while awaiting a battery reply and leave the level unavailable
+if the request is rejected or goes unanswered.
 
 `PAIR_REQUEST`, `PAIR_APPROVED`, and `PAIR_REJECTED` are reserved for a future
 app-level trust flow; BLE link encryption is the v1 authentication boundary.
