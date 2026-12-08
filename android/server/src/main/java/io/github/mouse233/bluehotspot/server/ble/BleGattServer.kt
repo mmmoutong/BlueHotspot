@@ -76,6 +76,7 @@ internal class BleGattServer(
     private var notificationInFlight: Notification? = null
     private var server: BluetoothGattServer? = null
     private var advertiser: BluetoothLeAdvertiser? = null
+    private var advertiseCallback: AdvertiseCallback? = null
     private var stateJobStarted = false
 
     private val gattCallback = object : BluetoothGattServerCallback() {
@@ -237,18 +238,36 @@ internal class BleGattServer(
             _state.value = BlePeripheralState.Failed("BLE advertising is unavailable")
             return
         }
-        localAdvertiser.startAdvertising(
-            AdvertiseSettings.Builder()
-                .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
-                .setConnectable(true)
-                .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
-                .build(),
-            AdvertiseData.Builder()
-                .setIncludeDeviceName(false)
-                .addServiceUuid(ParcelUuid(BleUuids.SERVICE))
-                .build(),
-            advertiseCallback,
-        )
+        val callback = object : AdvertiseCallback() {
+            override fun onStartSuccess(settingsInEffect: AdvertiseSettings) {
+                if (advertiseCallback === this) {
+                    _state.value = BlePeripheralState.Advertising
+                }
+            }
+
+            override fun onStartFailure(errorCode: Int) {
+                if (advertiseCallback !== this) return
+                failAdvertising("BLE advertising failed: $errorCode")
+            }
+        }
+        advertiseCallback = callback
+        runCatching {
+            localAdvertiser.startAdvertising(
+                AdvertiseSettings.Builder()
+                    .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+                    .setConnectable(true)
+                    .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
+                    .build(),
+                AdvertiseData.Builder()
+                    .setIncludeDeviceName(false)
+                    .addServiceUuid(ParcelUuid(BleUuids.SERVICE))
+                    .build(),
+                callback,
+            )
+        }.onFailure { error ->
+            failAdvertising("Unable to start BLE advertising: ${error.message ?: error.javaClass.simpleName}")
+            return
+        }
         if (!stateJobStarted) {
             stateJobStarted = true
             scope.launch {
@@ -258,9 +277,13 @@ internal class BleGattServer(
     }
 
     fun stop() {
+        val previousCallback = advertiseCallback
+        advertiseCallback = null
         // While Bluetooth is turning off, the advertiser throws because the adapter is no
         // longer on; advertising is already ending, so the server can still be torn down.
-        if (hasBluetoothPermissions()) runCatching { advertiser?.stopAdvertising(advertiseCallback) }
+        if (previousCallback != null && hasBluetoothPermissions()) {
+            runCatching { advertiser?.stopAdvertising(previousCallback) }
+        }
         advertiser = null
         val previousServer = synchronized(decoders) {
             val current = server
@@ -278,14 +301,9 @@ internal class BleGattServer(
         _state.value = BlePeripheralState.Stopped
     }
 
-    private val advertiseCallback = object : AdvertiseCallback() {
-        override fun onStartSuccess(settingsInEffect: AdvertiseSettings) {
-            _state.value = BlePeripheralState.Advertising
-        }
-
-        override fun onStartFailure(errorCode: Int) {
-            _state.value = BlePeripheralState.Failed("BLE advertising failed: $errorCode")
-        }
+    private fun failAdvertising(reason: String) {
+        stop()
+        _state.value = BlePeripheralState.Failed(reason)
     }
 
     private fun handleFrame(device: BluetoothDevice, frame: BleFrame) {

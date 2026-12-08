@@ -51,7 +51,10 @@ class AndroidTetheringController(
                 if (!wifiActive) {
                     ownsHotspot = false
                     activeBackend = null
-                    _state.value = TetheringState.Idle
+                    // The stop result can still arrive. Keep new requests blocked until it does.
+                    if (_state.value != TetheringState.Stopping) {
+                        _state.value = TetheringState.Idle
+                    }
                 }
                 return
             }
