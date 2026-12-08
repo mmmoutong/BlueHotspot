@@ -258,7 +258,9 @@ internal class BleGattServer(
     }
 
     fun stop() {
-        if (hasBluetoothPermissions()) advertiser?.stopAdvertising(advertiseCallback)
+        // While Bluetooth is turning off, the advertiser throws because the adapter is no
+        // longer on; advertising is already ending, so the server can still be torn down.
+        if (hasBluetoothPermissions()) runCatching { advertiser?.stopAdvertising(advertiseCallback) }
         advertiser = null
         val previousServer = synchronized(decoders) {
             val current = server
@@ -272,7 +274,7 @@ internal class BleGattServer(
             publishConnectedDevicesLocked()
             current
         }
-        previousServer?.close()
+        runCatching { previousServer?.close() }
         _state.value = BlePeripheralState.Stopped
     }
 

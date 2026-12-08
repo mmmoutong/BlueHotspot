@@ -3,10 +3,11 @@ package io.github.mouse233.bluehotspot.server.tethering
 import android.net.TetheringInterface
 import android.net.TetheringManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import io.github.mouse233.bluehotspot.server.BlueHotspotApplication
 import io.github.mouse233.bluehotspot.server.privilege.PrivilegeController
-import java.util.concurrent.Executor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +19,9 @@ import kotlinx.coroutines.launch
 /**
  * Controls the device's existing Internet hotspot through the user-selected
  * Shizuku or Root backend. The app never reads or changes the SSID/password.
+ *
+ * All state lives on the main thread: requests from the BLE binder thread are posted
+ * there, tethering events are delivered there, and backend results resume there.
  */
 class AndroidTetheringController(
     private val context: android.content.Context,
@@ -32,7 +36,8 @@ class AndroidTetheringController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val application = context.applicationContext as BlueHotspotApplication
     private val tetheringManager = context.getSystemService(TetheringManager::class.java)
-    private val tetheringExecutor = Executor { command -> command.run() }
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val tetheringExecutor = context.mainExecutor
     private var ownsHotspot = false
     private var externalActive = false
     private var activeBackend: TetheringBackend? = null
@@ -77,7 +82,15 @@ class AndroidTetheringController(
         }
     }
 
-    override fun start() {
+    override fun start() = onMainThread(::startOnMain)
+
+    override fun stop() = onMainThread(::stopOnMain)
+
+    private fun onMainThread(action: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) action() else mainHandler.post(action)
+    }
+
+    private fun startOnMain() {
         if (Build.VERSION.SDK_INT < 36) {
             _state.value = TetheringState.Unsupported
             return
@@ -134,7 +147,7 @@ class AndroidTetheringController(
         }
     }
 
-    override fun stop() {
+    private fun stopOnMain() {
         val current = _state.value
         if (current != TetheringState.Active && current != TetheringState.ExternalActive) {
             return
@@ -147,7 +160,7 @@ class AndroidTetheringController(
             val result = attempt.getOrNull()
             if (result == null) {
                 Log.e(TAG, "${backend.name} tethering stop failed", attempt.exceptionOrNull())
-                _state.value = TetheringState.Active
+                _state.value = stateAfterFailedStop()
                 return@launch
             }
             Log.i(
@@ -168,10 +181,21 @@ class AndroidTetheringController(
                 }
                 else -> {
                     Log.e(TAG, "${backend.name} stop error=${result.errorCode}: ${result.detail}")
-                    TetheringState.Active
+                    stateAfterFailedStop()
                 }
             }
         }
+    }
+
+    /**
+     * A failed stop leaves the hotspot as it was, but tethering events may have arrived
+     * while stopping. Report the hotspot we still know about, not always our own: an
+     * external hotspot reported as Active would never return to Idle when it goes away.
+     */
+    private fun stateAfterFailedStop(): TetheringState = when {
+        ownsHotspot -> TetheringState.Active
+        externalActive -> TetheringState.ExternalActive
+        else -> TetheringState.Idle
     }
 
     private fun initialState(): TetheringState =

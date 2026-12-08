@@ -5,8 +5,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.bluetooth.BluetoothAdapter
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -25,6 +28,23 @@ class BleControlForegroundService : Service() {
                 context,
                 Intent(context, BleControlForegroundService::class.java),
             )
+        }
+    }
+
+    private val bleGattServer: BleGattServer
+        get() = (application as BlueHotspotApplication).bleGattServer
+
+    /**
+     * Turning Bluetooth off invalidates the GATT server and stops advertising, and the
+     * stack does not restore either when Bluetooth comes back. Rebuild them ourselves.
+     */
+    private val bluetoothStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
+            when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
+                BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> bleGattServer.stop()
+                BluetoothAdapter.STATE_ON -> bleGattServer.start()
+            }
         }
     }
 
@@ -51,13 +71,24 @@ class BleControlForegroundService : Service() {
             notification,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
         )
-        (application as BlueHotspotApplication).bleGattServer.start()
+        ContextCompat.registerReceiver(
+            this,
+            bluetoothStateReceiver,
+            IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // start() is a no-op while the server is running, so every start request (opening
+        // the app again, a sticky restart) retries a server that failed to come up earlier.
+        bleGattServer.start()
+        return START_STICKY
+    }
 
     override fun onDestroy() {
-        (application as BlueHotspotApplication).bleGattServer.stop()
+        unregisterReceiver(bluetoothStateReceiver)
+        bleGattServer.stop()
         super.onDestroy()
     }
 
